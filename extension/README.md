@@ -2,7 +2,7 @@
 
 Ekstensi Chrome/Chromium (Manifest V3) untuk mengerjakan task PR.Social secara otomatis di banyak jaringan: Instagram, TikTok, YouTube, Telegram, GitHub, X/Twitter, dan jaringan lain via handler generik.
 
-Versi saat ini: **v2.42.0**
+Versi saat ini: **v2.42.1**
 
 ## Fitur utama
 
@@ -35,28 +35,30 @@ Versi saat ini: **v2.42.0**
 - Cek update dari repo privat GitHub (lihat bagian Update).
 - **Lisensi Ed25519 offline** (`license-core.js`, `license.html`, `license.js`, `license.css`): format `ATLIC1.…` dengan public key yang sama seperti RX-78 Alpha Trade / Alpha-Trade. Instalasi baru otomatis membuka halaman aktivasi; popup, dashboard, dan service worker terkunci sampai License Key valid (LIFETIME atau berbatas waktu) dimasukkan. Dilengkapi penjaga jam (waktu internet + High-Water Mark HMAC) agar masa berlaku tidak bisa diakali dengan memundurkan jam PC. **Masa aktif lisensi ditampilkan langsung di popup (strip lisensi di dock) dan dashboard (badge header + footer)**: LIFETIME atau sisa hari/jam beserta tanggal berakhir, dengan peringatan merah bila sisa ≤ 3 hari.
 
-## Dua versi terpisah
-- **Versi asli — ekstensi desktop** (branch `main`, repo ini): muat folder ini di `chrome://extensions`
-  (Load unpacked) atau pasang dari rilis ekstensi. Semua file di root repo adalah ekstensi Chrome MV3.
-- **Versi HP — Tuntasin Mobile (Termux)** ada di **branch `mobile`** sebagai paket mandiri
-  (installer + salinan `extension/` + panduan, tanpa tercampur file desktop):
+## Dua versi di repo terpisah
+- **Versi asli — ekstensi desktop** (repo ini: `https://github.com/fataakromulmuttaqin/tuntasin`, branch `main`):
+  muat folder ini di `chrome://extensions` (Load unpacked) atau pasang dari rilis ekstensi.
+  Semua file di root repo ini adalah ekstensi Chrome MV3.
+- **Versi HP — Tuntasin Mobile (Termux)** ada di **repo terpisah**
+  `https://github.com/fataakromulmuttaqin/tuntasin-mobile` sebagai paket mandiri
+  (installer + salinan `extension/` + panduan, tidak tercampur file desktop):
 
   ```bash
-  git clone -b mobile https://github.com/fataakromulmuttaqin/tuntasin.git ~/tuntasin-hp
+  git clone https://github.com/fataakromulmuttaqin/tuntasin-mobile.git ~/tuntasin-hp
   cd ~/tuntasin-hp
   bash install.sh        # sekali: Debian proot + Chromium ARM64 + Termux:X11
   bash start.sh          # mode layar: login pertama, lisensi, aktifkan Web Monitor di popup
   bash start-bg.sh       # harian: headless (tanpa jendela browser) + panel kontrol http://127.0.0.1:8787/control
   ```
   Kebutuhan HP: Android ARM64, RAM 6–8 GB, storage ±4–5 GB. Detail & troubleshooting ada di `README.md`
-  pada branch `mobile`.
-- Perubahan kode ekstensi di `main` disinkronkan ke `extension/` di branch `mobile` saat rilis.
+  repo `tuntasin-mobile`.
+- Perubahan kode ekstensi di repo ini disinkronkan ke `extension/` di repo `tuntasin-mobile` saat rilis.
 - Panel kontrol lokal `http://127.0.0.1:8787/control` (tombol Mulai/Hentikan bot) tersedia di kedua versi:
   di desktop jalankan `node monitor-server.mjs` lalu buka URL tersebut; tombol bekerja bila Web Monitor aktif di popup.
 
 ## Riwayat update sejak v2.7.0
 
-Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.42.0**:
+Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.42.1**:
 
 ### v2.8.0 — v2.8.1: Retry semua tugas gagal
 - Bot menyinkronkan seluruh riwayat tugas berstatus `rejected` dari PR.Social (semua halaman `/api/cabinet/my-tasks/list?src=site&st=rejected`) dan mencoba ulang langsung seperti tombol **Coba lagi** (`POST /api/tasks/{order_id}/start`).
@@ -241,6 +243,10 @@ Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai
 - **Deteksi pembatasan tidak terlalu sensitif**: pola luas `something went wrong...try/reload`, `try reloading`, `silakan coba lagi`, `muat ulang` dihapus dari `RESTRICTION_PATTERNS`/`detectRestrictionInPage`; error sementara kini ditangani sebagai popup retry, bukan jeda platform 60 menit.
 - **Diuji real-DOM di browser (18 skenario lulus)**: cookie reject/accept, open-in-app, notifikasi, error sementara retry, konfirmasi join Telegram, age gate 18+, onboarding rules + checkbox Discord, login popup tidak disentuh, banner global, share dialog aman dari watcher, pra-aksi → follow sukses, popup notifikasi di tengah aksi → follow tetap sukses, login popup → `needs_login`, error popup → retry sukses, Telegram `tgJoin` dengan popup konfirmasi → sukses.
 
+### v2.42.1: Versi HP dipindah ke repo GitHub terpisah `tuntasin-mobile`
+- Versi HP (Tuntasin Mobile) kini punya repo sendiri: `https://github.com/fataakromulmuttaqin/tuntasin-mobile` (private, branch `main`, clone tanpa `-b`). Branch `mobile` di repo ekstensi desktop dihapus.
+- Repo desktop (`tuntasin`, branch `main`) murni ekstensi Chrome. Perubahan kode ekstensi disinkronkan ke folder `extension/` di repo `tuntasin-mobile` saat rilis.
+
 ### v2.42.0: Pemisahan versi — `main` = ekstensi desktop, branch `mobile` = versi HP
 - Folder `mobile/termux/` dipindah ke **branch terpisah `mobile`** (paket mandiri: `install.sh`, `start.sh`, `start-bg.sh`, `stop.sh`, `update.sh`, launcher Chromium, `README.md`, plus salinan kode ekstensi di `extension/`). Branch `main` kini murni ekstensi Chrome desktop.
 - Versi HP di-clone dengan `git clone -b mobile ...` lalu installer dijalankan dari root paket HP; update HP memakai `bash update.sh` di branch `mobile`.
@@ -408,7 +414,7 @@ Repo ini **private**: `https://github.com/fataakromulmuttaqin/tuntasin` (branch 
    - **Dari ekstensi lama:** tombol **Unduh update** di popup juga menghasilkan ZIP `Tuntasin-v<versi>.zip`.
 2. Pastikan folder yang akan dipilih berisi langsung `manifest.json`, `sw.js`, `cs-actions.js`, `popup.html`, folder `icons/`, dan file pendukung lain. Jika hasil ekstrak berlapis (`tuntasin-main/tuntasin-main`), pilih folder paling dalam yang berisi `manifest.json`.
 3. Di browser baru: buka `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`) → aktifkan **Developer mode** → klik **Load unpacked** → pilih folder tadi.
-4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.42.0** tanpa tombol **Errors**.
+4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.42.1** tanpa tombol **Errors**.
 5. Login di browser baru ke `https://pr.social` dan semua akun sosial yang akan dipakai (Instagram, TikTok, YouTube, Telegram Web, GitHub/X, dll), lalu tautkan akun tersebut di PR.Social.
 6. Buka popup Tuntasin → tab **Setelan** → atur jaringan aktif, pagu per platform, dan filter reward → klik **Mulai bot**.
 

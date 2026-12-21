@@ -1,7 +1,8 @@
 {
-  "version": "2.42.0",
+  "version": "2.42.1",
   "releasedAt": "2026-12-21",
   "changelog": [
+    "v2.42.1: Versi HP dipindah ke repo GitHub terpisah https://github.com/fataakromulmuttaqin/tuntasin-mobile (private, branch main) — clone langsung tanpa -b; branch mobile di repo ekstensi desktop dihapus sehingga repo ini murni ekstensi Chrome. Perubahan kode ekstensi disinkronkan ke folder extension/ di repo tuntasin-mobile saat rilis.",
     "v2.42.0: Pemisahan dua versi — branch main kini murni ekstensi Chrome desktop (folder mobile/termux dihapus dari main). Versi HP (Termux/Chromium) menjadi paket mandiri di branch mobile: installer/launcher/stop/update + panduan di root + salinan kode ekstensi di extension/.",
     "v2.42.0: Clone versi HP: git clone -b mobile <repo> ~/tuntasin-hp, lalu bash install.sh; mode layar bash start.sh untuk login/lisensi/Web Monitor, mode harian headless bash start-bg.sh + panel kontrol http://127.0.0.1:8787/control.",
     "v2.41.0: Versi HP mode HEADLESS — mobile/termux/start-bg.sh menjalankan Chromium --headless=new + ekstensi Tuntasin yang sama (profil sama dengan mode X11, tanpa jendela/Termux:X11 untuk pemakaian harian). Mode layar start.sh tetap untuk login pertama / ganti setelan popup.",

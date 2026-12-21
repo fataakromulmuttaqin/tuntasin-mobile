@@ -1,4 +1,10 @@
-# Tuntasin v2.42.0 - Panduan Lengkap
+# Tuntasin v2.42.1 - Panduan Lengkap
+
+> **Baru di v2.42.1 - Versi HP pindah ke repo GitHub terpisah:**
+> - **Versi HP / Tuntasin Mobile:** `https://github.com/fataakromulmuttaqin/tuntasin-mobile` (repo private,
+>   branch `main`). Clone: `git clone https://github.com/fataakromulmuttaqin/tuntasin-mobile.git ~/tuntasin-hp`,
+>   lalu `bash install.sh`, `bash start.sh` (login/setelan), `bash start-bg.sh` (harian headless).
+> - Repo ini (`tuntasin`) murni **versi asli ekstensi Chrome desktop**; branch `mobile` sudah dihapus.
 
 > **Baru di v2.42.0 - Dua versi terpisah:**
 > - Branch `main` (repo ini) = **versi asli ekstensi Chrome desktop** saja.
