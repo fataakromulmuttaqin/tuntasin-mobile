@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.44.0
+ * Tuntasin - Service Worker (sw.js) v2.44.1
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -2083,7 +2083,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.0';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.1';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2110,7 +2110,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.0';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.1';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2176,7 +2176,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.0';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.1';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
@@ -3852,6 +3852,10 @@ function parseWaitSecondsFromText(text) {
   return Math.min(86400, sec);
 }
 
+function isCaptchaLikeText(text) {
+  return /captcha|verify (?:that )?you are human|verifikasi bahwa anda manusia|complete the captcha|selesaikan captcha|security check|are you a robot|confirmation you are human|confirm you.?re not a bot|not a bot|drag the slider|fit the puzzle|verify to continue|turnstile|challenge/i.test(String(text || ''));
+}
+
 // Menjeda SATU platform (default 60–72 menit; berulang dalam 24 jam: 2x–4x; ikut waitSec bila disebut).
 // Platform lain tetap berjalan. Bila >= 3 platform berbeda dibatasi dalam 30 menit → jeda total (safety).
 async function applyRestrictionPause(platform, detail = '', waitSec = null) {
@@ -4318,7 +4322,14 @@ async function processTask(task, row, resumed, id) {
     const latePopups = await dismissSafePopups(tab.id);
     if (latePopups.length) log(`Popup ditutup otomatis: ${latePopups.slice(0, 3).join('; ')}`, 'info');
     if (isAborted()) { await cleanup({ cancel: false }); return; }
-    const tabRestr = await checkTabRestriction(tab.id);
+    let tabRestr = await checkTabRestriction(tab.id);
+    if (tabRestr && tabRestr.restricted && isCaptchaLikeText(tabRestr.reason)) {
+      log(`Captcha/verifikasi ${platformName(platform)} terdeteksi setelah aksi — menunggu 10–15 dtk dulu sebelum lanjut...`, 'warn');
+      await sleepAlive(randDelay(10000, 15000), id, 'Menunggu captcha hilang');
+      if (isAborted()) { await cleanup({ cancel: false }); return; }
+      await dismissSafePopups(tab.id);
+      tabRestr = await checkTabRestriction(tab.id);
+    }
     if (tabRestr && tabRestr.restricted) {
       log(`Pembatasan aktivitas ${platformName(platform)} terdeteksi setelah aksi: ${tabRestr.reason}`, 'warn');
       await handlePlatformRateLimit(platform, 'pembatasan terdeteksi: ' + tabRestr.reason, orderId, tabRestr.waitSec);
@@ -6420,7 +6431,14 @@ async function processPremiumTask(row, plan, id) {
     const latePopups = await dismissSafePopups(tab.id);
     if (latePopups.length) log(`Popup ditutup otomatis: ${latePopups.slice(0, 3).join('; ')}`, 'info');
     if (isAborted()) { await closeTargetTab(); return; }
-    const tabRestr = await checkTabRestriction(tab.id);
+    let tabRestr = await checkTabRestriction(tab.id);
+    if (tabRestr && tabRestr.restricted && isCaptchaLikeText(tabRestr.reason)) {
+      log(`Captcha/verifikasi ${platformName(net)} terdeteksi setelah aksi Premium — menunggu 10–15 dtk dulu...`, 'warn');
+      await sleepAlive(randDelay(10000, 15000), id, 'Menunggu captcha hilang');
+      if (!alive(id)) { await closeTargetTab(); return; }
+      await dismissSafePopups(tab.id);
+      tabRestr = await checkTabRestriction(tab.id);
+    }
     if (tabRestr && tabRestr.restricted) {
       log(`Pembatasan aktivitas ${platformName(net)} terdeteksi setelah aksi Premium: ${tabRestr.reason}`, 'warn');
       await applyRestrictionPause(net, 'pembatasan terdeteksi: ' + tabRestr.reason, tabRestr.waitSec);

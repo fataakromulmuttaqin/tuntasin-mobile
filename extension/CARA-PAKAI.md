@@ -1,4 +1,11 @@
-# Tuntasin v2.44.0 - Panduan Lengkap
+# Tuntasin v2.44.1 - Panduan Lengkap
+
+> **Baru di v2.44.1 - Captcha: tunggu 10–15 detik dulu:**
+> - Saat captcha/verifikasi muncul (`verify you are human`, `complete the captcha`, `verify to
+>   continue`, `drag the slider`, `fit the puzzle`, `turnstile`, `robot`, `challenge`), bot menunggu
+>   **10–15 detik** dulu lalu cek ulang (hingga 2 putaran) sebelum menganggapnya pembatasan/manual.
+> - Bila captcha hilang setelah menunggu, aksi/task lanjut otomatis; bila tetap ada, fallback lama
+>   (jeda platform / manual / skip) berlaku.
 
 > **Baru di v2.44.0 - Task menonton/iklan di 3 platform:**
 > - **PR.Social**: alur resmi tonton YouTube (`watch-open` → tonton `watch_sec` → subscribe/like →

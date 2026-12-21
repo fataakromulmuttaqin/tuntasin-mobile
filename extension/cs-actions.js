@@ -2869,6 +2869,21 @@
     return { restricted: false, reason: '', waitSec: null };
   }
 
+  // Captcha/verifikasi sering cuma minta menunggu: beri jeda 10-15 dtk dulu lalu cek ulang
+  // sebelum dianggap pembatasan akun (jangan langsung jeda platform sejam).
+  const CAPTCHA_WAIT_RX = /captcha|verify (?:that )?you are human|verifikasi bahwa anda manusia|complete the captcha|selesaikan captcha|security check|are you a robot|confirmation you are human|confirm you.?re not a bot|not a bot|drag the slider|fit the puzzle|verify to continue|turnstile|challenge/i;
+  function isCaptchaLikeReason(text) { return CAPTCHA_WAIT_RX.test(String(text || '')); }
+  async function resolveCaptchaWaitSignal(maxRounds = 2) {
+    let sig = detectRestrictionSignal();
+    for (let i = 0; i < maxRounds && sig.restricted && isCaptchaLikeReason(sig.reason); i++) {
+      const waitMs = Math.round(10000 + Math.random() * 5000);
+      await sleep(waitMs);
+      try { await autoHandlePopups(1, true); } catch {}
+      sig = detectRestrictionSignal();
+    }
+    return sig;
+  }
+
   // ── Penanganan Popup/Dialog Otomatis ───────────────────────────────────────
   // Bot mengambil keputusan sendiri untuk popup yang muncul sebelum/selama/sesudah aksi:
   // - cookie/consent → tolak semua/only essential (fallback terima)
@@ -3264,14 +3279,14 @@
     let popupWatchBusy = false;
     let popupsDuringAction = 0;
     try {
-      let pre = detectRestrictionSignal();
+      let pre = await resolveCaptchaWaitSignal(2);
       if (pre.restricted) {
         return { status: 'rate_limited', detail: 'pembatasan terdeteksi: ' + pre.reason, waitSec: pre.waitSec };
       }
       // Tutup popup yang menghalangi (cookie, open-in-app, notifikasi, error sementara, dll.) sebelum aksi.
       // Konfirmasi alur khusus task (join/accept invite) sengaja tidak diklik di sini agar dieksekusi handler.
       await autoHandlePopups(4, false, false);
-      pre = detectRestrictionSignal();
+      pre = await resolveCaptchaWaitSignal(2);
       if (pre.restricted) {
         return withHandledPopups({ status: 'rate_limited', detail: 'pembatasan terdeteksi: ' + pre.reason, waitSec: pre.waitSec });
       }
@@ -3289,7 +3304,7 @@
       // Pemanasan manusiawi: YouTube tunggu/skip iklan + tonton 10–15 dtk; platform lain scroll & baca dulu.
       try { await humanWarmup(p); } catch {}
       await autoHandlePopups(2, true);
-      pre = detectRestrictionSignal();
+      pre = await resolveCaptchaWaitSignal(2);
       if (pre.restricted) {
         return withHandledPopups({ status: 'rate_limited', detail: 'pembatasan terdeteksi: ' + pre.reason, waitSec: pre.waitSec });
       }
@@ -3299,11 +3314,21 @@
       for (let attempt = 0; attempt < 3; attempt++) {
         res = await routeAction(p);
         if (res && res.status === 'rate_limited') return withHandledPopups(res);
-        let post = detectRestrictionSignal();
+        let post = await resolveCaptchaWaitSignal(2);
         if (post.restricted) {
           return withHandledPopups({ status: 'rate_limited', detail: 'pembatasan terdeteksi: ' + post.reason, waitSec: post.waitSec });
         }
-        if (!res || res.status === 'needs_login' || res.status === 'needs_manual') break;
+        if (!res || res.status === 'needs_login') break;
+        if (res.status === 'needs_manual') {
+          if (isCaptchaLikeReason(res.detail || '')) {
+            // Handler mengenali captcha (mis. slider TikTok) sebelum sinyal teks muncul:
+            // tunggu 10-15 dtk lalu coba lagi bila captcha sudah hilang.
+            await sleep(Math.round(10000 + Math.random() * 5000));
+            const sig = detectRestrictionSignal();
+            if (!sig.restricted || !isCaptchaLikeReason(sig.reason)) continue;
+          }
+          break;
+        }
         const retryable = res.status === 'not_found' || res.status === 'failed' || (res.status === 'unconfirmed' && !noRetryUnconfirmed);
         if (!retryable) break;
         // Popup yang tertutup selama aksi atau muncul belakangan bisa membuat tombol target
