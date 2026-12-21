@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.42.1
+ * Tuntasin - Service Worker (sw.js) v2.42.2
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -2083,7 +2083,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.42.1';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.42.2';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2110,7 +2110,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.42.1';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.42.2';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2176,7 +2176,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.42.1';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.42.2';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
