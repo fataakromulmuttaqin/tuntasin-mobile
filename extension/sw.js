@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.44.2
+ * Tuntasin - Service Worker (sw.js) v2.44.3
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -2085,7 +2085,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.2';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.3';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2112,7 +2112,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.2';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.3';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2178,7 +2178,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.2';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.3';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
@@ -6619,6 +6619,7 @@ const FOXI_DASH_URL = 'https://foxigrow.com/dashboard';
 const FOXI_API_BASE = '/api/v1';
 const FOXI_VERIFY_THROTTLE_MS = 10500; // jeda aman antar submit/verify (server membatasi ~10 dtk)
 const FOXI_SLOT_SAFETY_MS = 8000;      // berhenti verify sebelum slot habis
+const FOXI_START_QUIET_MS = 10000;     // diam dulu 10-12 dtk setelah start/claim (captcha/verifikasi awal dianggap sukses)
 
 const FOXI_QUEST_TYPES = {
   FOLLOW_TWITTER:    { platform: 'twitter',  action: 'follow' },
@@ -7979,19 +7980,101 @@ async function foxiRunDomAction(rawUrl, net, action, comment, orderKey, jobId, w
 }
 
 // ── Bukti screenshot + proofField (task MANUAL / CUSTOM_TASK) ────────────────
+// Persiapan bukti X/Twitter: pastikan video live terlihat & diputar, dan username
+// (@handle) terlihat di sidebar/menu akun sebelum screenshot diambil (syarat review FoxiGrow).
+function foxiXProofPrepInPage() {
+  try {
+    var norm = function (s) { return String(s || '').replace(/\s+/g, ' ').trim(); };
+    var isVis = function (el) { if (!el || !el.isConnected) return false; var r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0) return false; var st = getComputedStyle(el); return st.display !== 'none' && st.visibility !== 'hidden'; };
+    var vids = Array.prototype.slice.call(document.querySelectorAll('video')).sort(function (a, b) { return (b.offsetWidth * b.offsetHeight) - (a.offsetWidth * a.offsetHeight); });
+    var vid = vids[0] || null;
+    if (vid) {
+      try { vid.scrollIntoView({ block: 'center', inline: 'center' }); } catch (e) { try { vid.scrollIntoView(); } catch (e2) {} }
+      try {
+        if (vid.paused) {
+          var p = vid.play();
+          if (p && p.catch) p.catch(function () { try { vid.muted = true; var p2 = vid.play(); if (p2 && p2.catch) p2.catch(function () {}); } catch (e3) {} });
+        }
+      } catch (e) {}
+    }
+    var acct = document.querySelector('[data-testid="SideNav_AccountSwitcher_Button"]') || document.querySelector('button[aria-label*="Account menu" i]');
+    var hasHandle = false;
+    if (acct && isVis(acct)) {
+      if (/@[A-Za-z0-9_]{2,}/.test(norm(acct.innerText || acct.getAttribute('aria-label') || ''))) hasHandle = true;
+      else { try { acct.click(); } catch (e) {} }
+    }
+    return { video: !!vid, acct: !!(acct && isVis(acct)), hasHandle: hasHandle };
+  } catch (e) { return { video: false, acct: false, hasHandle: false }; }
+}
+function foxiXAccountVisibleInPage() {
+  try {
+    var isVis = function (el) { if (!el || !el.isConnected) return false; var r = el.getBoundingClientRect(); if (r.width <= 0 || r.height <= 0 || r.bottom <= 0 || r.top >= (window.innerHeight || 0)) return false; var st = getComputedStyle(el); return st.display !== 'none' && st.visibility !== 'hidden'; };
+    var sels = ['[data-testid="SideNav_AccountSwitcher_Button"]', 'button[aria-label*="Account menu" i]', '[role="menu"]', '[role="menuitem"]', '[data-testid="UserCell"]', '[data-testid="Dropdown"]'];
+    for (var s = 0; s < sels.length; s++) {
+      var els = document.querySelectorAll(sels[s]);
+      for (var i = 0; i < els.length; i++) {
+        var el = els[i];
+        if (!isVis(el)) continue;
+        var t = (el.innerText || '') + ' ' + (el.getAttribute('aria-label') || '');
+        if (/@[A-Za-z0-9_]{2,}/.test(t)) {
+          var r = el.getBoundingClientRect();
+          if (r.width > 30 && r.height > 12) return true;
+        }
+      }
+    }
+    return false;
+  } catch (e) { return false; }
+}
+async function foxiCaptureXAccountProof(quest) {
+  let tab = null;
+  try {
+    tab = await chrome.tabs.create({ url: 'https://x.com/home', active: true });
+    await waitForTabLoad(tab.id, 28000);
+    await sleep(randDelay(4000, 6000));
+    await runInTab(tab.id, foxiXProofPrepInPage, []);
+    await sleep(1000);
+    let visible = await runInTab(tab.id, foxiXAccountVisibleInPage, []);
+    if (visible === false) { await sleep(1800); visible = await runInTab(tab.id, foxiXAccountVisibleInPage, []); }
+    const dataUrl = await captureTargetTab(tab.id);
+    if (!dataUrl) return '';
+    return await foxiUploadProofImage(dataUrl, `xaccount_${quest && quest.id ? quest.id : 'quest'}`);
+  } catch (e) {
+    return '';
+  } finally {
+    if (tab && tab.id != null) { try { await chrome.tabs.remove(tab.id); } catch {} }
+  }
+}
+
 async function foxiCollectProof(meta, quest, targetUrl) {
   const out = { proofImages: [], proofField: '', tweetLink: '', error: '' };
   const tabId = STATE.targetTabId;
+  let xAccountVisible = true;
   if (!tabId) {
     out.error = 'tidak ada tab target untuk screenshot';
   } else {
+    if (meta.net === 'twitter') {
+      try {
+        await chrome.tabs.update(tabId, { active: true });
+        await runInTab(tabId, foxiXProofPrepInPage, []);
+        await sleep(1100);
+        const vis = await runInTab(tabId, foxiXAccountVisibleInPage, []);
+        xAccountVisible = vis === true;
+        if (!xAccountVisible) foxiLog(`Username X belum terlihat di halaman bukti "${meta.label}" — menyiapkan screenshot akun tambahan.`, 'warn');
+      } catch {}
+    }
     await sleep(randDelay(600, 1200));
     const dataUrl = await captureTargetTab(tabId);
     if (!dataUrl) out.error = 'screenshot bukti gagal diambil';
     else {
       const url = await foxiUploadProofImage(dataUrl, String(quest.id || 'quest'));
-      if (url) out.proofImages = [url];
-      else out.error = 'upload screenshot bukti ke FoxiGrow gagal';
+      if (url) {
+        out.proofImages = [url];
+        if (meta.net === 'twitter' && !xAccountVisible) {
+          const accUrl = await foxiCaptureXAccountProof(quest);
+          if (accUrl) out.proofImages.push(accUrl);
+          else foxiLog('Screenshot bukti akun X tambahan gagal dibuat (username mungkin tidak terlihat di bukti).', 'warn');
+        }
+      } else out.error = 'upload screenshot bukti ke FoxiGrow gagal';
     }
   }
   // Link bukti: khusus Reddit pakai URL profil Reddit (bukan link subreddit/post);
@@ -8395,10 +8478,21 @@ async function foxiProcessQuest(quest, id, opts = {}) {
         }
         break;
       }
+      // Captcha sudah terverifikasi: beri jeda 10-12 dtk agar dianggap sukses server sebelum claim ulang.
+      const captchaQuietMs = FOXI_START_QUIET_MS + Math.floor(Math.random() * 2000);
+      foxiLog(`Captcha FoxiGrow "${meta.label}" terverifikasi — tunggu ${Math.ceil(captchaQuietMs / 1000)} dtk sebelum lanjut claim...`);
+      await sleepAlive(captchaQuietMs, id, 'Menunggu captcha FoxiGrow dianggap sukses');
+      if (isAborted()) return;
       claim = await foxiClaim(quest, forceReclaim);
     }
     if (!claim.ok && dailyCaptcha) { await cleanup(); return; }
     if (!claim.ok) { await foxiHandleClaimFailure(quest, meta, claim, id); await cleanup(); return; }
+    // Kebijakan: setelah start/claim quest FoxiGrow sukses, diam dulu 10-12 dtk
+    // (captcha/verifikasi awal sering butuh waktu dianggap sukses) sebelum buka target & aksi.
+    const startQuietMs = FOXI_START_QUIET_MS + Math.floor(Math.random() * 2000);
+    foxiLog(`Quest "${meta.label}" sudah di-start — diam dulu ${Math.ceil(startQuietMs / 1000)} dtk (biar captcha/start dianggap sukses) sebelum dikerjakan...`);
+    await sleepAlive(startQuietMs, id, 'Diam setelah start quest FoxiGrow');
+    if (isAborted()) return;
     const cd = claim.data || {};
     const estWatchSec = parseDurationSeconds(`${meta.label || ''} ${quest.description || ''}`, 0);
     const defaultSlotMs = meta.isMulti ? 15 * 60000 : Math.max(5 * 60000, (estWatchSec + 120) * 1000);

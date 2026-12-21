@@ -1835,14 +1835,63 @@
 
   async function twView(p) {
     const waitSeconds = Math.max(2, Math.min(900, Number(p.waitSeconds) || 8));
+    const longWatch = waitSeconds >= 30; // mis. FoxiGrow "X Live Broadcast View (5 minutes)"
     try { window.scrollTo(0, 0); } catch {}
-    try {
+    const pickVideo = () => {
       const vids = visibleAll('video');
-      const v = vids.find(x => x && (x.offsetWidth > 80 || x.offsetHeight > 60)) || vids[0];
-      if (v && v.paused) {
-        await v.play().catch(async () => { try { v.muted = true; await v.play(); } catch {} });
+      return vids.find(x => x && (x.offsetWidth > 100 || x.offsetHeight > 70)) || vids[0] || null;
+    };
+    const tryPlay = async (v) => {
+      if (!v) return false;
+      try {
+        if (v.paused) {
+          try { await v.play(); } catch { try { v.muted = true; await v.play(); } catch {} }
+        }
+      } catch {}
+      return !v.paused;
+    };
+    const clickPlayButton = () => {
+      const b = visibleAll('button, [role="button"]').find(el => {
+        if (isDisabled(el)) return false;
+        const t = `${plainText(el)} ${ariaText(el)}`.trim();
+        return /^(play|putar|mainkan|play video|putar video|watch|tonton|watch live)$/i.test(t) || /play video|putar video|watch live/i.test(ariaText(el));
+      });
+      if (b) { try { clickEl(b, false); } catch {} return true; }
+      return false;
+    };
+    let vid = pickVideo();
+    if (!vid) {
+      clickPlayButton();
+      vid = await waitFor(pickVideo, longWatch ? 18000 : 5000, 400);
+    }
+    if (vid) {
+      try { scrollIntoViewSafe(vid, 'center'); } catch {}
+      await tryPlay(vid);
+      await sleep(1300);
+      if (vid.paused) { clickPlayButton(); await sleep(600); await tryPlay(vid); await sleep(1200); }
+      if (vid.paused) { try { clickEl(vid, false); } catch {} await sleep(900); await tryPlay(vid); }
+      if (longWatch) {
+        const t0 = vid.currentTime;
+        await sleep(2000);
+        if (vid.paused || (vid.readyState < 2 && Math.abs(vid.currentTime - t0) < 0.05)) {
+          clickPlayButton();
+          await sleep(600);
+          await tryPlay(vid);
+          await sleep(1500);
+        }
       }
-    } catch {}
+    }
+    if (longWatch) {
+      if (!vid || (vid.paused && vid.readyState < 2)) {
+        return { status: 'failed', detail: 'video live X tidak ditemukan/tidak bisa diputar' };
+      }
+      const endAt = Date.now() + waitSeconds * 1000;
+      while (Date.now() < endAt) {
+        if (vid.paused) await tryPlay(vid);
+        await sleep(Math.min(4000, Math.max(250, endAt - Date.now())));
+      }
+      return { status: 'ok', detail: `menonton video X ${waitSeconds} detik` };
+    }
     await sleep(waitSeconds * 1000);
     return { status: 'ok', detail: `halaman X ditonton ${waitSeconds} detik` };
   }

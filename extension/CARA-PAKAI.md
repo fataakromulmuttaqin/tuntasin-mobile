@@ -1,4 +1,12 @@
-# Tuntasin v2.44.2 - Panduan Lengkap
+# Tuntasin v2.44.3 - Panduan Lengkap
+
+> **Baru di v2.44.3 - FoxiGrow: diam 10 dtk setelah start & bukti X Live Broadcast:**
+> - Setelah quest FoxiGrow di-start/claim, bot diam dulu **10–12 detik** sebelum membuka
+>   target/mengerjakan aksi (dan 10–12 dtk setelah captcha terverifikasi sebelum claim ulang).
+> - Task **Twitter (X) Live Broadcast View (5 minutes)**: video live diputar & dicek tetap
+>   playing selama 5 menit; sebelum screenshot video di-scroll ke tengah + username (@handle)
+>   dipastikan terlihat di sidebar/menu akun; bila tidak terlihat, ditambah screenshot halaman
+>   X `/home` yang menampilkan akun (keduanya diunggah sebagai bukti).
 
 > **Baru di v2.44.2 - Mitigasi komentar gagal/disembunyikan platform:**
 > - Handler komentar (IG/YouTube/TikTok/X/generic) tidak lagi menganggap kolom input yang
