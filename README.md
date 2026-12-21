@@ -137,6 +137,12 @@ sudah mencakup semuanya.
   bash install.sh
   ```
   Untuk cek lokasi rootfs: `ls -la $PREFIX/var/lib/proot-distro/containers/debian $PREFIX/var/lib/proot-distro/installed-rootfs/debian`. Jika `proot-distro install debian` gagal terus: cek storage (`df -h $PREFIX`, butuh ruang kosong ±2 GB untuk rootfs + ±1 GB Chromium), matikan VPN, ganti jaringan, lalu ulangi.
+- **Chromium error `Missing X server or $DISPLAY`**: X server Termux:X11 belum jalan/socket X11 tidak terhubung. Pastikan APK **Termux:X11** (F-Droid/GitHub) terpasang & aplikasinya bisa dibuka. `start.sh` terbaru menunggu socket X11 siap dan menambahkan `--shared-x11` untuk proot-distro ≥5.x. Coba:
+  ```bash
+  bash stop.sh
+  bash start.sh
+  ```
+  Jika masih gagal lihat log: `cat $PREFIX/tmp/tuntasin-x11.log`. Error `Failed to connect to the bus ... dbus` biasanya hanya peringatan (bukan penyebab utama).
 - **Log**: headless `${PREFIX}/tmp/tuntasin-bg.log`, monitor `${PREFIX}/tmp/tuntasin-monitor.log`.
 
 ## Catatan
