@@ -11,7 +11,16 @@ EXT_DST="${EXT_DST_DIR}/ekstensi-tuntasin"
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXT_SRC="${REPO_DIR}/extension"
 PREFIX_DIR="${PREFIX:-/data/data/com.termux/files/usr}"
-ROOTFS="${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
+# proot-distro >= 5.x memakai layout baru: containers/<distro>/rootfs
+# versi lama memakai: installed-rootfs/<distro>
+ROOTFS_NEW="${PREFIX_DIR}/var/lib/proot-distro/containers/${DISTRO}/rootfs"
+ROOTFS_LEGACY="${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
+ROOTFS="${ROOTFS_NEW}"
+detect_rootfs() {
+  if [ -d "${ROOTFS_NEW}" ]; then ROOTFS="${ROOTFS_NEW}"; return 0; fi
+  if [ -d "${ROOTFS_LEGACY}" ]; then ROOTFS="${ROOTFS_LEGACY}"; return 0; fi
+  return 1
+}
 
 if ! command -v pkg >/dev/null 2>&1; then
   echo "Script ini harus dijalankan di dalam Termux (Android)." >&2
@@ -53,19 +62,22 @@ echo "==> [3/5] Siapkan proot-distro Debian (sekali saja, download ± 100-200 MB
 if ! proot-distro login "${DISTRO}" -- true >/dev/null 2>&1; then
   for attempt in 1 2 3; do
     echo "==> Install rootfs Debian (percobaan ${attempt}/3)..."
-    rm -rf "${ROOTFS}" 2>/dev/null || true
-    rm -rf "${PREFIX_DIR}/var/lib/proot-distro/dlcache"/* 2>/dev/null || true
+    rm -rf "${PREFIX_DIR}/var/lib/proot-distro/containers/${DISTRO}" "${ROOTFS_LEGACY}" 2>/dev/null || true
+    rm -rf "${PREFIX_DIR}/var/lib/proot-distro/cache"/* "${PREFIX_DIR}/var/lib/proot-distro/dlcache"/* 2>/dev/null || true
     if proot-distro install "${DISTRO}"; then break; fi
     echo "Percobaan ${attempt} gagal; coba lagi sebentar..." >&2
     sleep 3
   done
 fi
-if ! proot-distro login "${DISTRO}" -- true >/dev/null 2>&1 || [ ! -d "${ROOTFS}" ]; then
-  echo "Rootfs proot-distro Debian tidak ditemukan di ${ROOTFS}." >&2
+if ! proot-distro login "${DISTRO}" -- true >/dev/null 2>&1 || ! detect_rootfs; then
+  echo "Rootfs proot-distro Debian tidak ditemukan." >&2
+  echo "Dicek di:" >&2
+  echo "  ${ROOTFS_NEW} (layout proot-distro baru)" >&2
+  echo "  ${ROOTFS_LEGACY} (layout lama)" >&2
   echo "Kemungkinan install rootfs gagal (koneksi/mirror/storage). Periksa:" >&2
   echo "  pkg install -y proot-distro" >&2
   echo "  proot-distro install ${DISTRO}" >&2
-  echo "  ls -la ${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs" >&2
+  echo "  ls -la ${PREFIX_DIR}/var/lib/proot-distro" >&2
   echo "Setelah proot-distro install berhasil, jalankan lagi: bash install.sh" >&2
   exit 1
 fi

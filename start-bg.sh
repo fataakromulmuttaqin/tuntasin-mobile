@@ -8,7 +8,9 @@ set -euo pipefail
 DISTRO="debian"
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 PREFIX_DIR="${PREFIX:-/data/data/com.termux/files/usr}"
-ROOTFS="${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
+ROOTFS_NEW="${PREFIX_DIR}/var/lib/proot-distro/containers/${DISTRO}/rootfs"
+ROOTFS_LEGACY="${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
+if [ -d "${ROOTFS_NEW}" ]; then ROOTFS="${ROOTFS_NEW}"; else ROOTFS="${ROOTFS_LEGACY}"; fi
 
 if [ ! -f "${ROOTFS}/opt/tuntasin/ekstensi-tuntasin/manifest.json" ]; then
   echo "Belum terinstall. Jalankan dulu: bash install.sh" >&2

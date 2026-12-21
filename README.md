@@ -124,16 +124,19 @@ sudah mencakup semuanya.
   `chrome://extensions` (Load unpacked → `/opt/tuntasin/ekstensi-tuntasin`).
 - **Headless: screenshot bukti / captcha sering gagal**: `captureVisibleTab` & Cloudflare Turnstile di headless
   belum tentu selancar mode layar; bila sering gagal, pakai mode layar dulu (`bash start.sh`) untuk sementara.
-- **Error `rootfs proot-distro tidak ditemukan di .../installed-rootfs/debian`**: artinya Debian belum berhasil terpasang lewat `proot-distro`. Perbaiki manual di Termux:
+- **Error `rootfs proot-distro tidak ditemukan`**: `proot-distro` versi baru (≥5.x) menyimpan Debian di `.../proot-distro/containers/debian/rootfs` (versi lama: `.../installed-rootfs/debian`). Skrip terbaru sudah mendeteksi keduanya; pastikan repo sudah ter-update:
   ```bash
-  pkg install -y proot-distro
-  rm -rf $PREFIX/var/lib/proot-distro/installed-rootfs/debian
-  rm -rf $PREFIX/var/lib/proot-distro/dlcache/*
-  proot-distro install debian      # ulangi bila download gagal (butuh koneksi stabil)
-  proot-distro login debian -- echo OK
-  bash install.sh                  # lanjutkan; rootfs yang sudah ada tidak dihapus
+  cd ~/tuntasin-hp
+  git pull --ff-only
+  bash install.sh
   ```
-  Jika `proot-distro install debian` gagal terus: cek storage (`df -h $PREFIX`, butuh ruang kosong ±2 GB untuk rootfs + ±1 GB Chromium), matikan VPN, ganti jaringan, lalu ulangi.
+  Jika Debian memang belum terpasang:
+  ```bash
+  proot-distro login debian -- echo OK   # kalau OK, Debian sudah ada
+  proot-distro install debian            # kalau belum ada / gagal, ulangi saat koneksi stabil
+  bash install.sh
+  ```
+  Untuk cek lokasi rootfs: `ls -la $PREFIX/var/lib/proot-distro/containers/debian $PREFIX/var/lib/proot-distro/installed-rootfs/debian`. Jika `proot-distro install debian` gagal terus: cek storage (`df -h $PREFIX`, butuh ruang kosong ±2 GB untuk rootfs + ±1 GB Chromium), matikan VPN, ganti jaringan, lalu ulangi.
 - **Log**: headless `${PREFIX}/tmp/tuntasin-bg.log`, monitor `${PREFIX}/tmp/tuntasin-monitor.log`.
 
 ## Catatan

@@ -10,7 +10,9 @@ import { fileURLToPath } from 'node:url';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const PREFIX = process.env.PREFIX || '/data/data/com.termux/files/usr';
-const ROOTFS = path.join(PREFIX, 'var/lib/proot-distro/installed-rootfs/debian');
+const ROOTFS_NEW = path.join(PREFIX, 'var/lib/proot-distro/containers/debian/rootfs');
+const ROOTFS_LEGACY = path.join(PREFIX, 'var/lib/proot-distro/installed-rootfs/debian');
+const ROOTFS = fs.existsSync(ROOTFS_NEW) ? ROOTFS_NEW : ROOTFS_LEGACY;
 const CDP_PORT = Number(process.env.TUNTASIN_CDP_PORT || 9223);
 const CDP = `http://127.0.0.1:${CDP_PORT}`;
 const EXT_GUEST = '/opt/tuntasin/ekstensi-tuntasin';

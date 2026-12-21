@@ -7,7 +7,9 @@ DISTRO="debian"
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXT_SRC="${REPO_DIR}/extension"
 PREFIX_DIR="${PREFIX:-/data/data/com.termux/files/usr}"
-ROOTFS="${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
+ROOTFS_NEW="${PREFIX_DIR}/var/lib/proot-distro/containers/${DISTRO}/rootfs"
+ROOTFS_LEGACY="${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
+if [ -d "${ROOTFS_NEW}" ]; then ROOTFS="${ROOTFS_NEW}"; else ROOTFS="${ROOTFS_LEGACY}"; fi
 EXT_DST_DIR="/opt/tuntasin"
 EXT_DST="${EXT_DST_DIR}/ekstensi-tuntasin"
 
