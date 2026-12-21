@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.44.1
+ * Tuntasin - Service Worker (sw.js) v2.44.2
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -46,10 +46,12 @@ const MONITOR_PUSH_URL = 'http://127.0.0.1:8787/api/push';
 const MONITOR_CMD_URL = 'http://127.0.0.1:8787/api/command';
 
 // Batas aman per platform (jam/hari) agar akun tidak mudah kena limit platform.
+// Catatan v2.44.2: kuota komentar Instagram & YouTube diturunkan sementara (2/jam, 10/hari)
+// karena komentar beruntun mudah disembunyikan/ditandai spam oleh platform.
 const PLATFORM_LIMIT_CAPS = {
-  instagram: { follow: [12, 100], like: [20, 150], comment: [10, 50], view: [60, 200], other: [20, 100] },
+  instagram: { follow: [12, 100], like: [20, 150], comment: [2, 10], view: [60, 200], other: [20, 100] },
   tiktok: { follow: [10, 100], like: [15, 150], comment: [8, 50], view: [60, 200], other: [20, 100] },
-  youtube: { follow: [15, 150], like: [20, 150], comment: [10, 50], view: [60, 200], other: [20, 100] },
+  youtube: { follow: [15, 150], like: [20, 150], comment: [2, 10], view: [60, 200], other: [20, 100] },
   telegram: { follow: [15, 150], like: [20, 150], comment: [10, 50], view: [60, 200], other: [20, 100] },
   twitter: { follow: [8, 60], like: [10, 60], comment: [4, 25], view: [30, 150], other: [6, 40] },
   other: { follow: [15, 150], like: [20, 150], comment: [10, 50], view: [60, 200], other: [20, 100] },
@@ -2083,7 +2085,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.1';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.2';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2110,7 +2112,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.1';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.2';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2176,7 +2178,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.1';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.2';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
@@ -3640,6 +3642,47 @@ function recordActionFailure(net, action, status = 'failed', detail = '') {
   telegramEvent(`⏸️ <b>Jeda otomatis</b>\n${telegramHtml(msg)}`);
 }
 
+// ─── Circuit Breaker Penolakan Komentar (dari PR.Social rejected orders) ─────
+// Komentar yang "tidak dapat dikonfirmasi PR.Social" bukan kegagalan UI; kalau beruntun
+// di satu platform, hentikan sementara semua aksi komentar di platform itu (6 jam lalu 12 jam).
+const COMMENT_REJECT_BREAKER_THRESHOLD = 2;
+const COMMENT_REJECT_BREAKER_WINDOW_MS = 6 * 60 * 60 * 1000;
+function isCommentNotConfirmedReason(reason) {
+  return /komentar tidak dapat dikonfirmasi|tindakan\/komentar tidak ditemukan|komentar anda tidak ditemukan|comment not (?:found|confirmed)|could not confirm your comment/i.test(String(reason || ''));
+}
+function isRejectedCommentNotConfirmed(entry) {
+  return !!entry && isCommentAction(entry.action) && isCommentNotConfirmedReason(entry.reason || entry.closedReason);
+}
+function noteCommentRejectionBreaker(entry, ts = now()) {
+  if (!entry || !isCommentAction(entry.action) || !isCommentNotConfirmedReason(entry.reason)) return false;
+  const net = canonicalNetKey(entry.platform) || String(entry.platform || '').toLowerCase();
+  if (!net) return false;
+  const list = (Array.isArray(rejectionTracker.failedOrders) ? rejectionTracker.failedOrders : []).filter(e => e
+    && (canonicalNetKey(e.platform) || String(e.platform || '').toLowerCase()) === net
+    && isCommentAction(e.action)
+    && isCommentNotConfirmedReason(e.reason)
+    && Math.abs(ts - (Number(e.rejectedAt) || 0)) <= COMMENT_REJECT_BREAKER_WINDOW_MS);
+  if (list.length < COMMENT_REJECT_BREAKER_THRESHOLD) return false;
+  if (isActionBreakerPaused(net, 'comment', ts)) return false;
+  pruneActionBreakers();
+  const key = actionBreakerKey(net, 'comment');
+  const prev = actionBreakerUntil[key];
+  const trips = prev ? Math.min(1, Number(prev.trips) || 0) : 0;
+  const mins = [360, 720][trips];
+  actionBreakerUntil[key] = {
+    until: ts + mins * 60000,
+    trips: trips + 1,
+    lastTripAt: ts,
+    reason: `penolakan komentar beruntun (${list.length}x dalam 6 jam): ${String(entry.reason || '').slice(0, 100)}`,
+    count: list.length,
+  };
+  put({ actionBreakerUntil }).catch(() => {});
+  const msg = `Komentar ${platformName(net)} ditolak PR.Social ${list.length}x dalam <6 jam — semua aksi komentar ${platformName(net)} dijeda ${mins / 60} jam (task lain tetap jalan).`;
+  log(msg, 'warn');
+  notify('comment_breaker_' + net + '_' + Math.floor(ts / 600000), `Tuntasin: Komentar ${platformName(net)} Dijeda`, msg);
+  return true;
+}
+
 function pruneApiPauses() {
   for (const [k, until] of Object.entries(apiPauses)) {
     if (!until || until <= now()) delete apiPauses[k];
@@ -4794,6 +4837,14 @@ function clearRetryTargetForApproved(r) {
 function pruneFailedOrders() {
   const nowTs = now();
   let list = Array.isArray(rejectionTracker.failedOrders) ? rejectionTracker.failedOrders : [];
+  // Order komentar yang ditolak "Komentar tidak dapat dikonfirmasi" TIDAK diulang otomatis:
+  // komentar sudah terkirim (sering disembunyikan platform); retry hanya menambah risiko spam.
+  for (const e of list) {
+    if (e && (e.state === 'queued' || e.state === 'started') && isRejectedCommentNotConfirmed(e)) {
+      e.state = 'closed';
+      e.closedReason = 'COMMENT_NOT_CONFIRMED';
+    }
+  }
   list = list.filter(e => {
     if (!e || !e.orderId || !e.platform || !e.action) return false;
     const ref = Math.max(Number(e.rejectedAt) || 0, Number(e.startedAt) || 0, Number(e.lastTryAt) || 0);
@@ -4820,6 +4871,7 @@ function upsertRejectedFailedOrder(r, opts = {}) {
   const rejectedAt = Date.parse(r.at || '') || nowTs;
   const reason = opts.reason != null ? String(opts.reason).slice(0, 220) : '';
   const targetUrl = String(r.target_url || r.targetUrl || '');
+  const noRetryComment = isCommentAction(action) && isCommentNotConfirmedReason(reason);
   if (!entry) {
     entry = {
       orderId, platform: net, action,
@@ -4827,10 +4879,11 @@ function upsertRejectedFailedOrder(r, opts = {}) {
       label: String(r.label || `${action} ${platformName(net)}`),
       reward: Number(r.reward) || 0, account: String(r.account || ''),
       rejectedAt, serverAttempts: Number(r.attempts) || 0,
-      tries: 0, state: 'queued', startedAt: 0, lastTryAt: 0, reason,
+      tries: 0, state: noRetryComment ? 'closed' : 'queued', closedReason: noRetryComment ? 'COMMENT_NOT_CONFIRMED' : '',
+      startedAt: 0, lastTryAt: 0, reason,
     };
     list.push(entry);
-    return { changed: true, entry, added: true, requeued: false, closed: false };
+    return { changed: true, entry, added: true, requeued: false, closed: noRetryComment };
   }
   let changed = false;
   let requeued = false;
@@ -4843,6 +4896,11 @@ function upsertRejectedFailedOrder(r, opts = {}) {
   if (r.account) set('account', String(r.account));
   if (r.attempts !== undefined && r.attempts !== null) set('serverAttempts', Number(r.attempts) || 0);
   if (reason && entry.reason !== reason) set('reason', reason);
+  if (noRetryComment && entry.state !== 'closed') {
+    set('state', 'closed');
+    set('closedReason', 'COMMENT_NOT_CONFIRMED');
+    closed = true;
+  }
   if (opts.rejectedNow) {
     if (rejectedAt && entry.rejectedAt !== rejectedAt) set('rejectedAt', rejectedAt);
     if (entry.state === 'started') {
@@ -4925,9 +4983,11 @@ function reconcileFailedOrderHistory(rows) {
     if (!r || r.status !== 'rejected' || r.premium) continue;
     const id = String(r.order_id ?? r.id ?? '');
     if (!id) continue;
-    if (!rejectionTracker.seenRejectedIds.includes(id)) rejectionTracker.seenRejectedIds.push(id);
+    const isNewRejected = !rejectionTracker.seenRejectedIds.includes(id);
+    if (isNewRejected) rejectionTracker.seenRejectedIds.push(id);
     const res = upsertRejectedFailedOrder(r, { rejectedNow: true, reason: describeTrackerReason(r), fromSync: true });
     if (res.changed) changed = true;
+    if (res.entry) noteCommentRejectionBreaker(res.entry, now());
   }
   pruneFailedOrders();
   if (Array.isArray(rejectionTracker.seenRejectedIds) && rejectionTracker.seenRejectedIds.length > 1200) {
@@ -8212,7 +8272,7 @@ async function foxiRunMultiStep(quest, meta, opts) {
       if (domRes.status === 'needs_login') { lastRes = { kind: 'bind', message: domRes.detail || '', data: { platform: meta.net } }; break; }
       if (domRes.status === 'rate_limited' || domRes.status === 'needs_manual') { lastRes = { kind: 'rate_limit', message: domRes.detail || 'pembatasan aktivitas', waitSec: domRes.waitSec }; break; }
       if (domRes.status === 'aborted') { lastRes = { kind: 'aborted' }; break; }
-      const softOk = ['ok', 'already', 'unconfirmed'].includes(domRes.status);
+      const softOk = ['ok', 'already', 'unconfirmed'].includes(domRes.status) && !(domRes.status === 'unconfirmed' && stepAction === 'comment');
       if (!softOk) { lastRes = { kind: 'failed', message: `aksi step ${step.i + 1} gagal: ${domRes.status}${domRes.detail ? ' · ' + domRes.detail : ''}` }; break; }
       if (domRes.status === 'ok') { try { onActionDone && onActionDone(stepTarget || actionUrl || ''); } catch {} }
     }
@@ -8460,7 +8520,7 @@ async function foxiProcessQuest(quest, id, opts = {}) {
       if (res.status === 'rate_limited') { await applyRestrictionPause(meta.net, res.detail || 'pembatasan aktivitas', res.waitSec || null); actionFail = 'rate_limit'; break; }
       if (res.status === 'needs_manual') { applyPlatformCooldown(meta.net, 60 * 60 * 1000, 'manual', res.detail || 'butuh verifikasi manual'); notify('foxi_manual_' + meta.net + '_' + Math.floor(now() / 1800000), `FoxiGrow: ${platformName(meta.net)} Butuh Manual`, res.detail || 'Selesaikan verifikasi manual lalu jalankan lagi.'); actionFail = 'manual'; break; }
       if (res.status === 'aborted') return;
-      if (!['ok', 'already', 'unconfirmed'].includes(res.status)) { actionFail = `${res.status}${res.detail ? ': ' + res.detail : ''}`; break; }
+      if (!['ok', 'already', 'unconfirmed'].includes(res.status) || (res.status === 'unconfirmed' && tg.action === 'comment')) { actionFail = `${res.status}${res.detail ? ': ' + res.detail : ''}`; break; }
       if (res.status === 'ok') { didAction = true; actionTargetKey = lastTargetUrl || tg.url; }
     }
     if (didAction) markActionDone(actionTargetKey);
@@ -9337,7 +9397,7 @@ async function turboHandleHistoryPending(id) {
         recordTargetTrap(net, action, targetUrl, `aksi gagal: ${res.status}`);
       }
       if (res.status === 'needs_login') { turboHistoryTried[item.id] = now(); return { didWork: true }; }
-      if (!['ok', 'already', 'unconfirmed'].includes(res.status)) { turboHistoryTried[item.id] = now(); continue; }
+      if (!['ok', 'already', 'unconfirmed'].includes(res.status) || (res.status === 'unconfirmed' && action === 'comment')) { turboHistoryTried[item.id] = now(); continue; }
       await sleepAlive(randDelay(1600, 3000), id, 'Jeda sebelum screenshot ulang TurboAbonnes');
       if (!alive(id)) break;
       const targetTab = STATE.targetTabId;
@@ -9693,7 +9753,7 @@ async function turboProcessTask(info, scan, id) {
       recordActionFailure(net, info.action, actionRes.status, actionRes.detail || '');
       recordTargetTrap(net, info.action, info.targetUrl, `aksi gagal: ${actionRes.status}`);
     }
-    const actionOk = ['ok', 'already', 'unconfirmed'].includes(actionRes.status);
+    const actionOk = ['ok', 'already', 'unconfirmed'].includes(actionRes.status) && !(actionRes.status === 'unconfirmed' && info.action === 'comment');
     if (!actionOk) {
       STATE.turboStats.errorCount++;
       setTurboError(`TurboAbonnes ${info.title || info.action}: ${actionRes.status}${actionRes.detail ? ' — ' + actionRes.detail : ''}`);
@@ -11342,6 +11402,20 @@ const bootReady = chrome.storage.local.get([
       }
     }
   }
+
+  // Terapkan aturan mitigasi komentar pada data rejected yang sudah tersimpan:
+  // tutup order komentar "tidak dapat dikonfirmasi" dari antrean coba ulang & aktifkan
+  // circuit breaker komentar per platform bila sudah ada >=2 penolakan dalam 6 jam terakhir.
+  pruneFailedOrders();
+  try {
+    const seenNets = new Map();
+    for (const e of (rejectionTracker.failedOrders || [])) {
+      if (!isRejectedCommentNotConfirmed(e)) continue;
+      const net = canonicalNetKey(e.platform) || String(e.platform || '').toLowerCase();
+      if (net && !seenNets.has(net)) seenNets.set(net, e);
+    }
+    for (const e of seenNets.values()) noteCommentRejectionBreaker(e, now());
+  } catch {}
 
   // v2.27.0/v2.28.0: handler MAX react, MAX join, GitHub follow, X like/reply/follow, TikTok comment,
   // dan Discord join sudah diperbaiki. Saat upgrade pertama dari versi lama, lepaskan jeda otomatis

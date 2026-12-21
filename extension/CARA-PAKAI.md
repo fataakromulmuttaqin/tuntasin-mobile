@@ -1,4 +1,12 @@
-# Tuntasin v2.44.1 - Panduan Lengkap
+# Tuntasin v2.44.2 - Panduan Lengkap
+
+> **Baru di v2.44.2 - Mitigasi komentar gagal/disembunyikan platform:**
+> - Handler komentar (IG/YouTube/TikTok/X/generic) tidak lagi menganggap kolom input yang
+>   kosong sebagai sukses — komentar harus benar-benar tampil di DOM; jika tidak, task
+>   dibatalkan dengan status `unconfirmed` sebelum dikirim ke PR.Social.
+> - Order komentar yang ditolak "Komentar tidak dapat dikonfirmasi" tidak diulang otomatis;
+>   circuit breaker menjeda semua komentar platform itu 6–12 jam bila ≥2 penolakan dalam 6 jam.
+> - Kuota komentar Instagram & YouTube diturunkan sementara ke maks **2/jam & 10/hari**.
 
 > **Baru di v2.44.1 - Captcha: tunggu 10–15 detik dulu:**
 > - Saat captcha/verifikasi muncul (`verify you are human`, `complete the captcha`, `verify to

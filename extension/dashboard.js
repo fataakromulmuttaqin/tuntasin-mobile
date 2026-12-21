@@ -308,7 +308,7 @@ settingsHeader.addEventListener('click', () => {
 // ── Render: Update banner ─────────────────────────────────────────────────────
 function renderUpdateBanner(upd) {
   if (dashVersionLabel) {
-    const manifestVer = isExtMode ? (chrome.runtime.getManifest?.().version || '2.44.1') : '';
+    const manifestVer = isExtMode ? (chrome.runtime.getManifest?.().version || '2.44.2') : '';
     const ver = upd?.currentVersion || manifestVer;
     if (ver) dashVersionLabel.textContent = `v${ver}`;
   }

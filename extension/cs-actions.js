@@ -528,9 +528,18 @@
       }
       return clearedSince ? 'cleared' : '';
     };
-    const accept = (r) => {
+    const accept = async (r) => {
       if (r === 'posted') return { status: 'ok', detail: 'komentar terkirim' };
-      if (r === 'cleared') return { status: 'ok', detail: 'komentar terkirim (kolom dibersihkan)' };
+      if (r === 'cleared') {
+        // Jangan anggap kolom yang dikosongkan sebagai sukses: pastikan komentar benar-benar tampil.
+        const late = await waitFor(findPosted, 7000, 400);
+        if (late) {
+          scrollIntoViewSafe(late, 'center');
+          await sleep(350);
+          return { status: 'ok', detail: 'komentar terkirim' };
+        }
+        return null;
+      }
       if (r === 'rate_limited') return { status: 'rate_limited', detail: 'dialog limit Instagram' };
       return null;
     };
@@ -541,7 +550,7 @@
     if (postBtn) {
       try { postBtn.click(); } catch {}
       const r = await waitResult(5000);
-      const ok = accept(r);
+      const ok = await accept(r);
       if (ok) return ok;
     }
     // Fallback 1: Enter pada kolom komentar
@@ -554,7 +563,7 @@
         }
       } catch {}
       const r = await waitResult(4500);
-      const ok = accept(r);
+      const ok = await accept(r);
       if (ok) return ok;
     }
     // Fallback 2: submit form langsung
@@ -562,14 +571,13 @@
     if (form && inputHasText()) {
       try { form.requestSubmit(); } catch {}
       const r = await waitResult(4000);
-      const ok = accept(r);
+      const ok = await accept(r);
       if (ok) return ok;
     }
     if (hasRateLimitDialog()) return { status: 'rate_limited', detail: 'dialog limit Instagram' };
-    if (params.apiCheck) return { status: 'ok', detail: 'komentar dikirim (verifikasi API)' };
     return inputHasText()
       ? { status: 'failed', detail: 'komentar belum terkirim (masih di kolom input)' }
-      : { status: 'unconfirmed', detail: 'komentar belum terlihat di daftar' };
+      : { status: 'unconfirmed', detail: 'komentar tidak tampil di daftar setelah dikirim (bisa disembunyikan/ditahan Instagram)' };
   }
 
   async function igCommentLike(params) {
@@ -885,12 +893,19 @@
       return { status: 'ok', detail: 'komentar terkirim' };
     }
     if (cleared) {
+      // Jangan langsung ok hanya karena kolom input kosong: bisa jadi komentar ditahan/ditinjau.
+      const late = await waitFor(findPosted, 8000, 400);
+      if (late) {
+        const thread = late.closest('ytd-comment-thread-renderer, ytd-comment-view-model') || late;
+        scrollIntoViewSafe(thread, 'center');
+        await sleep(400);
+        return { status: 'ok', detail: 'komentar terkirim' };
+      }
       const anchor = document.querySelector('ytd-comments-header-renderer, #simple-box, ytd-comments');
       if (anchor && anchor.getBoundingClientRect().height > 0) scrollIntoViewSafe(anchor, 'start');
       await sleep(300);
-      return { status: 'ok', detail: 'komentar terkirim (menunggu render daftar)' };
+      return { status: 'unconfirmed', detail: 'komentar tidak tampil di daftar setelah dikirim (kemungkinan ditahan/ditinjau YouTube)' };
     }
-    if (p.apiCheck) return { status: 'ok', detail: 'komentar dikirim (verifikasi API)' };
     return { status: 'unconfirmed', detail: 'komentar belum terlihat di daftar' };
   }
 
@@ -1318,14 +1333,28 @@
       await sleep(400);
       return { status: 'ok', detail: 'komentar terkirim' };
     }
-    // Editor kosong setelah tombol Post aktif diklik = komentar diterima server (daftar mungkin belum render).
+    // Editor kosong setelah tombol Post aktif diklik: jangan langsung anggap sukses —
+    // komentar bisa ditahan/ditinjau sehingga tidak terlihat. Tunggu & cek elemen komentar dulu.
     if (editorCleared) {
+      const lateEl = await waitFor(() => {
+        const cands = visibleAll('p, span, div, a').filter(el => {
+          if (el.children.length > 2) return false;
+          if (el.closest('[data-e2e="comment-input"], textarea, input, [contenteditable="true"]')) return false;
+          return norm(el.innerText || '').includes(snippet);
+        });
+        return cands[0] || null;
+      }, 8000, 400);
+      if (lateEl) {
+        const container = lateEl.closest('[data-e2e*="comment-item" i], li, [class*="CommentItem" i], [class*="comment-item" i], [class*="DivComment" i]') || lateEl;
+        scrollIntoViewSafe(container, 'center');
+        await sleep(400);
+        return { status: 'ok', detail: 'komentar terkirim' };
+      }
       const panel = document.querySelector('[data-e2e="comment-input"]')?.closest('div[class*="comment" i]') || document.querySelector('[data-e2e="comment-input"]')?.parentElement;
       if (panel) scrollIntoViewSafe(panel, 'center');
-      return { status: 'ok', detail: 'komentar terkirim (menunggu render daftar)' };
+      return { status: 'unconfirmed', detail: 'komentar tidak tampil di daftar setelah dikirim (kemungkinan ditahan TikTok)' };
     }
-    if (p.apiCheck) return { status: 'ok', detail: 'komentar dikirim (verifikasi API)' };
-    return { status: 'failed', detail: 'komentar belum terkirim (teks masih di kolom input)' };
+    return { status: 'unconfirmed', detail: 'komentar belum terlihat di daftar' };
   }
 
   function ttShareButton() {
@@ -1772,7 +1801,7 @@
     const snippet = norm(text).slice(0, 36);
     const ok = await waitFor(() => visibleAll('.comment-body, .markdown-body, td.comment-body').find(el => norm(el.innerText || '').includes(snippet)), 9000, 400);
     if (ok) { scrollIntoViewSafe(ok, 'center'); return { status: 'ok', detail: 'komentar terkirim' }; }
-    return p.apiCheck ? { status: 'ok', detail: 'komentar dikirim (verifikasi API)' } : { status: 'unconfirmed', detail: 'komentar belum terlihat' };
+    return { status: 'unconfirmed', detail: 'komentar belum terlihat di daftar' };
   }
 
   async function githubHandler(p) {
@@ -1985,7 +2014,7 @@
       && norm(el.innerText || '').includes(snippet)
       && !el.closest('textarea, [contenteditable="true"], input')), 8000, 400);
     if (ok) { scrollIntoViewSafe(ok, 'center'); return { status: 'ok', detail: 'reply terkirim' }; }
-    return p.apiCheck ? { status: 'ok', detail: 'reply dikirim (verifikasi API)' } : { status: 'unconfirmed', detail: 'reply belum terlihat' };
+    return { status: 'unconfirmed', detail: 'reply belum terlihat di daftar' };
   }
 
   async function twSave(p) {
@@ -2104,7 +2133,7 @@
       .find(el => el.children.length <= 3 && norm(el.innerText || '').includes(snippet) && !el.closest('textarea, input, [contenteditable="true"]')), 8000, 400);
     if (posted) { scrollIntoViewSafe(posted, 'center'); return { status: 'ok', detail: 'komentar terkirim' }; }
     if (genericIsLoginWall()) return { status: 'needs_login' };
-    return p.apiCheck ? { status: 'ok', detail: 'komentar dikirim (verifikasi API)' } : { status: 'unconfirmed', detail: 'komentar belum terlihat' };
+    return { status: 'unconfirmed', detail: 'komentar belum terlihat di daftar' };
   }
 
   async function genericAction(p) {
