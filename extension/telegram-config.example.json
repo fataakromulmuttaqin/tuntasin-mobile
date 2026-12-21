@@ -1,0 +1,7 @@
+{
+  "enabled": true,
+  "token": "ISI_TOKEN_BOT_TELEGRAM",
+  "chatId": "ISI_CHAT_ID_TELEGRAM",
+  "intervalMin": 60,
+  "events": true
+}

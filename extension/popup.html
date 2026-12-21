@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tuntasin — Buku Kerja</title>
+  <link rel="icon" type="image/png" href="icons/icon32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;0,9..144,800;1,9..144,600;1,9..144,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="loading">
+  <article class="screen is-idle" id="appScreen" aria-label="Popup Tuntasin — Buku Kerja">
+
+    <header class="masthead">
+      <div class="brand">
+        <img src="icons/icon48.png" alt="" class="brand-icon" aria-hidden="true">
+        <div>
+          <span class="brand-kicker" id="brandKicker">PR.Social · Multi-network</span>
+          <h1>Tuntas<em>in</em></h1>
+        </div>
+      </div>
+      <div class="run-stamp" id="statusCard" data-state="idle" aria-live="polite" title="Bot siap dijalankan">
+        <span class="stamp-main" id="statusLabel">SIAGA</span>
+        <span class="stamp-time" id="statusTime">--:--</span>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Navigasi popup">
+      <button type="button" class="tab is-active" id="tabPrs" role="tab" aria-selected="true" aria-controls="viewPrs" data-tab="prs">PR Social</button>
+      <button type="button" class="tab" id="tabFoxi" role="tab" aria-selected="false" aria-controls="viewFoxi" data-tab="foxi" tabindex="-1">FoxiGrow</button>
+      <button type="button" class="tab" id="tabTurbo" role="tab" aria-selected="false" aria-controls="viewTurbo" data-tab="turbo" tabindex="-1">TurboAbonnes</button>
+      <button type="button" class="tab" id="tabSettings" role="tab" aria-selected="false" aria-controls="viewSettings" data-tab="settings" tabindex="-1">Setelan</button>
+      <span class="tab-meta" id="tabMeta">№ 0</span>
+    </nav>
+
+    <!-- ── TAB: PR SOCIAL ─────────────────────────────────────── -->
+    <section class="view view-summary view-prs" id="viewPrs" data-view="prs" role="tabpanel" aria-labelledby="tabPrs">
+
+      <section class="update-card hidden" id="updateBanner" aria-live="polite">
+        <div class="update-head">
+          <div class="update-title-wrap">
+            <span class="update-badge" id="updateBadgeText">Update tersedia</span>
+            <span class="update-cur-ver" id="updateCurrentVer"></span>
+          </div>
+          <button type="button" class="update-close" id="btnDismissUpdate" title="Tutup pengingat versi ini" aria-label="Tutup pengingat update">&times;</button>
+        </div>
+        <ul class="update-changelog hidden" id="updateChangelog"></ul>
+        <div class="update-actions">
+          <a class="update-btn-download hidden" id="btnDownloadUpdate" href="#" target="_blank" rel="noopener noreferrer">Unduh update</a>
+          <a class="update-link-notes hidden" id="linkReleaseNotes" href="#" target="_blank" rel="noopener noreferrer">Changelog</a>
+        </div>
+        <div class="update-meta" id="updateMeta"></div>
+        <div class="update-hint">Ekstrak timpa folder lama, lalu Reload ekstensi di chrome://extensions.</div>
+      </section>
+
+      <div class="mode-banner" id="prsModeBanner">
+        <span class="mb-copy"><b>PR.Social</b> <span id="prsModeText">Memuat mode…</span></span>
+        <label class="switch-only mode-switch" title="Aktifkan mode PR Social">
+          <input type="checkbox" id="toggleModePrs" class="js-lockable" aria-label="Aktifkan mode PR Social">
+          <span class="ink-switch" aria-hidden="true"></span>
+        </label>
+      </div>
+
+      <div class="cooldown-box hidden" id="cooldownBox" aria-live="polite">
+        <div class="cooldown-copy">
+          <div class="cooldown-tag" id="cooldownTag">Jeda</div>
+          <div class="cooldown-sub" id="cooldownSub">Lanjut otomatis</div>
+        </div>
+        <div class="cooldown-timer" id="cooldownTimer">00:00:00</div>
+      </div>
+
+      <div class="recheck-strip hidden" id="recheckBox" aria-live="polite">
+        <span class="recheck-dot" id="recheckDot"></span>
+        <span class="recheck-text" id="recheckText">Memeriksa ulang...</span>
+      </div>
+
+      <div class="earn-block">
+        <div class="earn-head">
+          <span class="label-mono">Pendapatan hari ini</span>
+          <span class="sync" id="syncLabel">PR.Social</span>
+        </div>
+        <div class="earn-main">
+          <div class="earn-figure" aria-live="polite"><span class="cur">$</span><span id="statEarnedTotal">0.0000</span></div>
+          <div class="spark" aria-hidden="true">
+            <i style="--h:22%"></i><i style="--h:34%"></i><i style="--h:18%"></i><i style="--h:46%"></i>
+            <i style="--h:30%"></i><i style="--h:58%" class="mid"></i><i style="--h:38%"></i><i style="--h:64%" class="mid"></i>
+            <i style="--h:44%"></i><i style="--h:72%"></i><i style="--h:52%" class="mid"></i><i style="--h:100%" class="hot"></i>
+            <i style="--h:46%"></i><i style="--h:28%"></i><i style="--h:36%"></i><i style="--h:20%"></i>
+          </div>
+        </div>
+        <div class="earn-foot">
+          <span>Total <b id="statEarnedAll">$0.0000</b></span>
+          <span>Ditarik <b id="statWithdrawn">$0.0000</b></span>
+          <span>Tinjau <b id="statPendingReview">0</b></span>
+          <span>Sesi <b id="statSessionCount">0 task</b></span>
+        </div>
+      </div>
+
+      <div class="ticker" id="tickerBox">
+        <div class="ticker-label"><span class="pulse" id="tickerPulse" aria-hidden="true"></span><span id="tickerLabel">Memuat status</span></div>
+        <div class="ticker-row">
+          <strong id="tickerTask">—</strong>
+          <span class="who hidden" id="tickerAccount"></span>
+          <span class="price" id="tickerReward"></span>
+          <span class="stage" id="tickerStage"></span>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>Platform</h2>
+        <span>pagu follow / jam</span>
+      </div>
+      <ul class="platforms" id="platformRows" aria-live="polite"></ul>
+
+      <div class="section-head">
+        <h2>Catatan</h2>
+        <span>3 terakhir</span>
+      </div>
+      <ol class="notes" id="notesList"></ol>
+
+      <!-- Setelan khusus mode PR.Social -->
+      <div class="section-head mode-set-head">
+        <h2>Setelan PR Social</h2>
+        <span>tersimpan terpisah</span>
+      </div>
+      <div class="lock-note mode-lock hidden">Bot aktif — hentikan dulu untuk mengubah setelan.</div>
+      <div class="save-row"><span class="save-status js-save-status" aria-live="polite"></span></div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Jenis tugas</h2><span>5 jenis</span></div>
+        <div class="task-grid">
+          <label class="task-toggle">
+            <input type="checkbox" id="toggleFollow" class="js-lockable" checked>
+            <span class="tt-copy"><b>Follow</b><small>Subscribe · Join</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle">
+            <input type="checkbox" id="toggleLike" class="js-lockable" checked>
+            <span class="tt-copy"><b>Like</b><small>React · Vote</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle">
+            <input type="checkbox" id="toggleComment" class="js-lockable" checked>
+            <span class="tt-copy"><b>Komentar</b><small>Reply · Custom</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle">
+            <input type="checkbox" id="toggleView" class="js-lockable" checked>
+            <span class="tt-copy"><b>View</b><small>Play · Visit</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle wide">
+            <input type="checkbox" id="toggleOther" class="js-lockable" checked>
+            <span class="tt-copy"><b>Lainnya</b><small>Save · Share · Repost</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Sosmed aktif</h2><span>switch per jaringan</span></div>
+        <div class="plat-switches" id="platformToggles" role="group" aria-label="Pilih sosial media untuk mode PR.Social"></div>
+        <p class="plat-note">Matikan jaringan yang tidak ingin dikerjakan di mode PR.Social — task dari jaringan itu otomatis dilewati bot.</p>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Pagu per platform</h2><span>jam / hari</span></div>
+        <div class="limits" id="platformLimitsList"></div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Filter reward</h2><span>opsional</span></div>
+        <div class="set-row" id="rewardRow">
+          <span class="copy"><b>Filter reward minimal</b><small>Lewati task PR.Social di bawah nominal ini</small></span>
+          <span class="money-field" id="rewardInputBox"><i>$</i><input type="number" id="inputMinReward" class="js-lockable" step="0.0001" value="0.0019" aria-label="Reward minimal PR.Social"><small>/task</small></span>
+          <label class="switch-only"><input type="checkbox" id="toggleMinReward" class="js-lockable" aria-label="Aktifkan filter reward minimal PR.Social"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Tarik saldo</h2><span>otomatis · default aktif</span></div>
+        <div class="set-row" id="autoWithdrawRow">
+          <span class="copy"><b>Tarik saldo otomatis</b><small>Hanya saat mode PR.Social aktif · metode &amp; alamat tersimpan</small></span>
+          <span class="money-field" id="autoWithdrawInputBox"><i>$</i><input type="number" id="inputAutoWithdrawMin" class="js-lockable" min="0.1" max="1000" step="0.01" value="0.50" aria-label="Saldo minimal untuk tarik otomatis"></span>
+          <label class="switch-only"><input type="checkbox" id="toggleAutoWithdraw" class="js-lockable" aria-label="Aktifkan tarik saldo otomatis"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <p class="sleep-note" id="autoWithdrawNote">Aktif — default. Saat mode PR.Social aktif dan bot berjalan, bot memilih metode penarikan yang tersedia &amp; alamatnya tersimpan di PR.Social (prioritas metode terakhir dipakai / USDT BEP20), lalu menarik seluruh saldo tersedia saat mencapai threshold; retry otomatis maks 2× bila ditolak.</p>
+      </div>
+    </section>
+
+    <!-- ── TAB: FOXIGROW ──────────────────────────────────────── -->
+    <section class="view view-foxi" id="viewFoxi" data-view="foxi" role="tabpanel" aria-labelledby="tabFoxi" hidden>
+
+      <div class="mode-banner" id="foxiModeBanner">
+        <span class="mb-copy"><b>FoxiGrow</b> <span id="foxiModeText">Memuat mode…</span></span>
+        <label class="switch-only mode-switch" title="Aktifkan mode FoxiGrow">
+          <input type="checkbox" id="toggleModeFoxi" class="js-lockable" aria-label="Aktifkan mode FoxiGrow">
+          <span class="ink-switch" aria-hidden="true"></span>
+        </label>
+      </div>
+
+      <div class="earn-block">
+        <div class="earn-head">
+          <span class="label-mono">Saldo FoxiGrow</span>
+          <span class="sync" id="foxiSyncLabel">FoxiGrow</span>
+        </div>
+        <div class="earn-main">
+          <div class="earn-figure" aria-live="polite"><span class="cur">$</span><span id="foxiBalanceUsd">0.0000</span></div>
+          <div class="spark" aria-hidden="true">
+            <i style="--h:22%"></i><i style="--h:34%"></i><i style="--h:18%"></i><i style="--h:46%"></i>
+            <i style="--h:30%"></i><i style="--h:58%" class="mid"></i><i style="--h:38%"></i><i style="--h:64%" class="mid"></i>
+            <i style="--h:44%"></i><i style="--h:72%"></i><i style="--h:52%" class="mid"></i><i style="--h:100%" class="hot"></i>
+            <i style="--h:46%"></i><i style="--h:28%"></i><i style="--h:36%"></i><i style="--h:20%"></i>
+          </div>
+        </div>
+        <div class="earn-foot">
+          <span>FG Coin <b id="foxiPoints">0.00</b></span>
+          <span>Hari ini <b id="foxiEarnToday">$0.0000</b></span>
+          <span>Total <b id="foxiEarnAll">$0.0000</b></span>
+          <span>Ditarik <b id="foxiWithdrawn">$0.0000</b></span>
+        </div>
+        <div class="earn-foot">
+          <span>Task <b id="foxiTaskCount">0</b></span>
+          <span>Sesi <b id="foxiSessionCount">0 task</b></span>
+          <span class="foxi-wallet-note" id="foxiWalletNote">Memuat data FoxiGrow…</span>
+        </div>
+      </div>
+
+      <div class="cooldown-box hidden" id="foxiCooldownBox" aria-live="polite">
+        <div class="cooldown-copy">
+          <div class="cooldown-tag" id="foxiCooldownTag">Jeda</div>
+          <div class="cooldown-sub" id="foxiCooldownSub">Lanjut otomatis</div>
+        </div>
+        <div class="cooldown-timer" id="foxiCooldownTimer">00:00:00</div>
+      </div>
+
+      <div class="ticker" id="foxiTickerBox">
+        <div class="ticker-label"><span class="pulse" id="foxiTickerPulse" aria-hidden="true"></span><span id="foxiTickerLabel">Memuat status</span></div>
+        <div class="ticker-row">
+          <strong id="foxiTickerTask">—</strong>
+          <span class="price" id="foxiTickerReward"></span>
+          <span class="stage" id="foxiTickerStage"></span>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>Riwayat saldo FoxiGrow</h2>
+        <span id="foxiHistoryMeta">5 terakhir</span>
+      </div>
+      <ol class="notes" id="foxiHistory"></ol>
+
+      <div class="section-head">
+        <h2>Reddit warm-up</h2>
+        <span id="foxiRedditStage">—</span>
+      </div>
+      <p class="plat-note" id="foxiRedditNote">Memuat status akun Reddit FoxiGrow…</p>
+
+      <div class="section-head">
+        <h2>Catatan FoxiGrow</h2>
+        <span>3 terakhir</span>
+      </div>
+      <ol class="notes" id="foxiNotes"></ol>
+
+      <!-- Setelan khusus mode FoxiGrow -->
+      <div class="section-head mode-set-head">
+        <h2>Setelan FoxiGrow</h2>
+        <span>tersimpan terpisah</span>
+      </div>
+      <div class="lock-note mode-lock hidden">Bot aktif — hentikan dulu untuk mengubah setelan.</div>
+      <div class="save-row"><span class="save-status js-save-status" aria-live="polite"></span></div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Jenis tugas</h2><span>5 jenis</span></div>
+        <div class="task-grid">
+          <label class="task-toggle">
+            <input type="checkbox" id="foxiToggleFollow" class="js-lockable" checked>
+            <span class="tt-copy"><b>Follow</b><small>Subscribe · Join</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle">
+            <input type="checkbox" id="foxiToggleLike" class="js-lockable" checked>
+            <span class="tt-copy"><b>Like</b><small>React · Vote</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle">
+            <input type="checkbox" id="foxiToggleComment" class="js-lockable" checked>
+            <span class="tt-copy"><b>Komentar</b><small>Reply · Custom</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle">
+            <input type="checkbox" id="foxiToggleView" class="js-lockable" checked>
+            <span class="tt-copy"><b>View</b><small>Play · Visit</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle wide">
+            <input type="checkbox" id="foxiToggleOther" class="js-lockable" checked>
+            <span class="tt-copy"><b>Lainnya</b><small>Save · Share · Repost</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Sosmed aktif</h2><span>switch per jaringan</span></div>
+        <div class="plat-switches" id="foxiPlatformToggles" role="group" aria-label="Pilih sosial media untuk mode FoxiGrow"></div>
+        <p class="plat-note">FoxiGrow hanya mendukung: Telegram, X (Twitter), Instagram, Facebook, GitHub, Binance Square, TikTok, YouTube, Reddit, LinkedIn. Quest dari jaringan yang dimatikan otomatis dilewati (terpisah dari setelan PR Social).</p>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Pagu per platform</h2><span>jam / hari</span></div>
+        <div class="limits" id="foxiPlatformLimitsList"></div>
+        <p class="plat-note">Baris <b>Lainnya</b> berlaku untuk Facebook, GitHub, Binance Square, Reddit, dan LinkedIn. Default pagu mengikuti batas aman PR Social (human behaviour).</p>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Filter reward</h2><span>opsional</span></div>
+        <div class="set-row" id="foxiRewardRow">
+          <span class="copy"><b>Filter reward minimal</b><small>Lewati quest FoxiGrow di bawah nominal ini (USDT)</small></span>
+          <span class="money-field" id="foxiRewardInputBox"><i>$</i><input type="number" id="foxiInputMinReward" class="js-lockable" step="0.0001" value="0.0019" aria-label="Reward minimal FoxiGrow"><small>/task</small></span>
+          <label class="switch-only"><input type="checkbox" id="foxiToggleMinReward" class="js-lockable" aria-label="Aktifkan filter reward minimal FoxiGrow"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Tarik saldo</h2><span>otomatis · min $2</span></div>
+        <div class="set-row" id="foxiAutoWithdrawRow">
+          <span class="copy"><b>Tarik saldo otomatis</b><small>Hanya saat mode FoxiGrow aktif · USDT BEP20 · min $2</small></span>
+          <span class="money-field" id="foxiAutoWithdrawInputBox"><i>$</i><input type="number" id="foxiInputAutoWithdrawMin" class="js-lockable" min="2" max="100000" step="0.01" value="2.00" aria-label="Saldo minimal tarik otomatis FoxiGrow"></span>
+          <label class="switch-only"><input type="checkbox" id="foxiToggleAutoWithdraw" class="js-lockable" checked aria-label="Aktifkan tarik saldo otomatis FoxiGrow"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="set-row">
+          <span class="copy"><b>Alamat USDT BEP20</b><small>0x… (wajib untuk auto withdraw FoxiGrow)</small></span>
+          <input type="text" id="foxiInputAutoWithdrawAddress" class="addr-field js-lockable" placeholder="0x..." maxlength="42" spellcheck="false" autocomplete="off" aria-label="Alamat USDT BEP20 untuk tarik saldo FoxiGrow">
+        </div>
+        <p class="sleep-note" id="foxiAutoWithdrawNote">Aktif — default. Saat mode FoxiGrow aktif dan saldo USDT ≥ minimal $2, bot otomatis meminta withdraw ke alamat BEP20 di atas (fee 5% bila &lt; $5).</p>
+      </div>
+    </section>
+
+    <!-- ── TAB: TURBOABONNES ──────────────────────────────────── -->
+    <section class="view view-turbo" id="viewTurbo" data-view="turbo" role="tabpanel" aria-labelledby="tabTurbo" hidden>
+
+      <div class="mode-banner" id="turboModeBanner">
+        <span class="mb-copy"><b>TurboAbonnes</b> <span id="turboModeText">Memuat mode…</span></span>
+        <label class="switch-only mode-switch" title="Aktifkan mode TurboAbonnes">
+          <input type="checkbox" id="toggleModeTurbo" class="js-lockable" aria-label="Aktifkan mode TurboAbonnes">
+          <span class="ink-switch" aria-hidden="true"></span>
+        </label>
+      </div>
+
+      <div class="earn-block">
+        <div class="earn-head">
+          <span class="label-mono">Saldo TurboAbonnes</span>
+          <span class="sync" id="turboSyncLabel">TurboAbonnes</span>
+        </div>
+        <div class="earn-main">
+          <div class="earn-figure" aria-live="polite"><span class="cur">€</span><span id="turboBalanceEur">0.0000</span></div>
+          <div class="spark" aria-hidden="true">
+            <i style="--h:22%"></i><i style="--h:34%"></i><i style="--h:18%"></i><i style="--h:46%"></i>
+            <i style="--h:30%"></i><i style="--h:58%" class="mid"></i><i style="--h:38%"></i><i style="--h:64%" class="mid"></i>
+            <i style="--h:44%"></i><i style="--h:72%"></i><i style="--h:52%" class="mid"></i><i style="--h:100%" class="hot"></i>
+            <i style="--h:46%"></i><i style="--h:28%"></i><i style="--h:36%"></i><i style="--h:20%"></i>
+          </div>
+        </div>
+        <div class="earn-foot">
+          <span>Dalam tinjauan <b id="turboInReview">€0.0000</b></span>
+          <span>Hari ini <b id="turboEarnToday">€0.0000</b></span>
+          <span>Total <b id="turboEarnAll">€0.0000</b></span>
+          <span>Ditarik <b id="turboWithdrawn">€0.0000</b></span>
+        </div>
+        <div class="earn-foot">
+          <span>Task <b id="turboTaskCount">0</b></span>
+          <span>Sesi <b id="turboSessionCount">0 task</b></span>
+          <span>Harian <b id="turboDailyCount">0 / 200</b></span>
+          <span class="foxi-wallet-note" id="turboWalletNote">Memuat data TurboAbonnes…</span>
+        </div>
+      </div>
+
+      <div class="cooldown-box hidden" id="turboCooldownBox" aria-live="polite">
+        <div class="cooldown-copy">
+          <div class="cooldown-tag" id="turboCooldownTag">Jeda</div>
+          <div class="cooldown-sub" id="turboCooldownSub">Lanjut otomatis</div>
+        </div>
+        <div class="cooldown-timer" id="turboCooldownTimer">00:00:00</div>
+      </div>
+
+      <div class="ticker" id="turboTickerBox">
+        <div class="ticker-label"><span class="pulse" id="turboTickerPulse" aria-hidden="true"></span><span id="turboTickerLabel">Memuat status</span></div>
+        <div class="ticker-row">
+          <strong id="turboTickerTask">—</strong>
+          <span class="price" id="turboTickerReward"></span>
+          <span class="stage" id="turboTickerStage"></span>
+        </div>
+      </div>
+
+      <div class="section-head">
+        <h2>Riwayat saldo TurboAbonnes</h2>
+        <span id="turboHistoryMeta">5 terakhir</span>
+      </div>
+      <ol class="notes" id="turboHistory"></ol>
+
+      <div class="section-head">
+        <h2>Catatan TurboAbonnes</h2>
+        <span>3 terakhir</span>
+      </div>
+      <ol class="notes" id="turboNotes"></ol>
+
+      <!-- Setelan khusus mode TurboAbonnes -->
+      <div class="section-head mode-set-head">
+        <h2>Setelan TurboAbonnes</h2>
+        <span>tersimpan terpisah</span>
+      </div>
+      <div class="lock-note mode-lock hidden">Bot aktif — hentikan dulu untuk mengubah setelan.</div>
+      <div class="save-row"><span class="save-status js-save-status" aria-live="polite"></span></div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Jenis tugas</h2><span>3 jenis</span></div>
+        <div class="task-grid">
+          <label class="task-toggle">
+            <input type="checkbox" id="turboToggleFollow" class="js-lockable" checked>
+            <span class="tt-copy"><b>Follow / Subscribe</b><small>Follow · Subscribe</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle">
+            <input type="checkbox" id="turboToggleLike" class="js-lockable" checked>
+            <span class="tt-copy"><b>Like</b><small>Like · React</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+          <label class="task-toggle wide">
+            <input type="checkbox" id="turboToggleComment" class="js-lockable" checked>
+            <span class="tt-copy"><b>Komentar</b><small>Comment</small></span>
+            <span class="ink-switch" aria-hidden="true"></span>
+          </label>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Sosmed aktif</h2><span>switch per jaringan</span></div>
+        <div class="plat-switches" id="turboPlatformToggles" role="group" aria-label="Pilih sosial media untuk mode TurboAbonnes"></div>
+        <p class="plat-note">TurboAbonnes hanya mendukung: TikTok, YouTube, Facebook, Instagram (sesuai akun yang ditautkan di app.turboabonnes.com). Task dari jaringan yang dimatikan otomatis dilewati (terpisah dari mode lain).</p>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Pagu per platform</h2><span>jam / hari</span></div>
+        <div class="limits" id="turboPlatformLimitsList"></div>
+        <p class="plat-note">Baris <b>Lainnya</b> berlaku untuk Facebook; Instagram, TikTok, YouTube punya baris sendiri. Default pagu mengikuti batas aman human behaviour.</p>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Filter reward</h2><span>opsional</span></div>
+        <div class="set-row" id="turboRewardRow">
+          <span class="copy"><b>Filter reward minimal</b><small>Lewati task TurboAbonnes di bawah nominal ini (EUR)</small></span>
+          <span class="money-field" id="turboRewardInputBox"><i>€</i><input type="number" id="turboInputMinReward" class="js-lockable" step="0.0001" value="0.0001" aria-label="Reward minimal TurboAbonnes"><small>/task</small></span>
+          <label class="switch-only"><input type="checkbox" id="turboToggleMinReward" class="js-lockable" aria-label="Aktifkan filter reward minimal TurboAbonnes"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Tarik saldo</h2><span>otomatis · min €0,10</span></div>
+        <div class="set-row" id="turboAutoWithdrawRow">
+          <span class="copy"><b>Tarik saldo otomatis</b><small>Hanya saat mode TurboAbonnes aktif · min €0,10 · 20 task approved · payout address + kode email</small></span>
+          <span class="money-field" id="turboAutoWithdrawInputBox"><i>€</i><input type="number" id="turboInputAutoWithdrawMin" class="js-lockable" min="0.10" max="100000" step="0.01" value="0.10" aria-label="Saldo minimal tarik otomatis TurboAbonnes"></span>
+          <label class="switch-only"><input type="checkbox" id="turboToggleAutoWithdraw" class="js-lockable" checked aria-label="Aktifkan tarik saldo otomatis TurboAbonnes"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="set-row">
+          <span class="copy"><b>Kode email withdraw</b><small>Opsional · isi saat TurboAbonnes minta kode email (sekali pakai)</small></span>
+          <input type="text" id="turboInputAutoWithdrawCode" class="addr-field js-lockable" placeholder="kode email" maxlength="12" spellcheck="false" autocomplete="off" aria-label="Kode email withdraw TurboAbonnes">
+        </div>
+        <p class="sleep-note" id="turboAutoWithdrawNote">Aktif — default. Saldo ≥ €0,10 otomatis diminta ke payout address tersimpan di Wallet TurboAbonnes (penarikan resmi butuh 20 task approved, hold 24 jam, dan kode email).</p>
+      </div>
+    </section>
+
+    <!-- ── TAB: SETELAN (GLOBAL) ──────────────────────────────── -->
+    <section class="view view-settings" id="viewSettings" data-view="settings" role="tabpanel" aria-labelledby="tabSettings" hidden>
+
+      <div class="lock-note mode-lock hidden">Bot aktif — hentikan dulu untuk mengubah setelan.</div>
+      <div class="save-row"><span class="save-status js-save-status" aria-live="polite"></span></div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Mode bot</h2><span>diatur di tab masing-masing</span></div>
+        <p class="sleep-note">Switch on/off mode ada di banner tab <b>PR Social</b>, <b>FoxiGrow</b>, dan <b>TurboAbonnes</b> — bisa aktif bersamaan (pilih satu, dua, atau ketiganya; minimal satu mode aktif). Bot mengerjakan semua mode yang aktif secara bergiliran. Setelan jenis tugas, sosmed aktif, pagu, filter reward, dan tarik saldo diatur terpisah di tab masing-masing mode.</p>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Jam tidur</h2><span>opsional · WIB</span></div>
+        <div class="set-row">
+          <span class="copy"><b>Aktifkan jam tidur</b><small>Berlaku untuk semua mode · bot berhenti sementara lalu lanjut otomatis</small></span>
+          <label class="switch-only"><input type="checkbox" id="toggleSleep" class="js-lockable" aria-label="Aktifkan jam tidur"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="sleep-range is-off" id="sleepRange">
+          <label class="sleep-field">
+            <span>Mulai</span>
+            <input type="time" id="inputSleepStart" value="23:00" step="300" aria-label="Jam mulai tidur (WIB)">
+          </label>
+          <span class="sleep-dash" aria-hidden="true">→</span>
+          <label class="sleep-field">
+            <span>Selesai</span>
+            <input type="time" id="inputSleepEnd" value="04:30" step="300" aria-label="Jam selesai tidur (WIB)">
+          </label>
+        </div>
+        <p class="sleep-note" id="sleepNote">Nonaktif — bot bekerja 24 jam penuh. Aktifkan untuk jeda otomatis pada jam yang dipilih (WIB).</p>
+      </div>
+
+      <div class="set-block">
+        <div class="set-head"><h2>Web Monitor</h2><span>opsional</span></div>
+        <div class="set-row">
+          <span class="copy"><b>Kirim ke Web Monitor</b><small>Dashboard lokal · 127.0.0.1:8787</small></span>
+          <label class="switch-only"><input type="checkbox" id="toggleMonitor" aria-label="Kirim data ke Web Monitor"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="monitor-token-row hidden" id="monitorTokenRow">
+          <input type="text" id="monitorTokenField" readonly aria-label="Token Web Monitor">
+          <button type="button" id="btnCopyToken">Salin</button>
+        </div>
+      </div>
+
+      <div class="set-block" id="telegramBlock">
+        <div class="set-head"><h2>Laporan Telegram</h2><span>opsional</span></div>
+        <div class="set-row">
+          <span class="copy"><b>Kirim laporan pendapatan</b><small>PR.Social + FoxiGrow + TurboAbonnes · otomatis saat bot berjalan</small></span>
+          <label class="switch-only"><input type="checkbox" id="toggleTelegram" aria-label="Aktifkan laporan pendapatan Telegram"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <div class="tg-fields" id="telegramFields">
+          <label class="tg-field">
+            <span>Token bot</span>
+            <input type="password" id="inputTelegramToken" placeholder="123456789:AA..." spellcheck="false" autocomplete="off" aria-label="Token bot Telegram">
+          </label>
+          <label class="tg-field">
+            <span>Chat ID</span>
+            <input type="text" id="inputTelegramChat" placeholder="633709469" spellcheck="false" autocomplete="off" aria-label="Chat ID Telegram">
+          </label>
+          <div class="tg-grid">
+            <label class="tg-field">
+              <span>Interval (menit)</span>
+              <input type="number" id="inputTelegramInterval" min="5" max="1440" step="5" value="60" aria-label="Interval laporan Telegram (menit)">
+            </label>
+            <div class="tg-event-row">
+              <span class="copy"><b>Notifikasi kejadian</b><small>auto-withdraw &amp; jeda otomatis</small></span>
+              <label class="switch-only"><input type="checkbox" id="toggleTelegramEvents" aria-label="Kirim notifikasi kejadian penting ke Telegram"><span class="ink-switch" aria-hidden="true"></span></label>
+            </div>
+          </div>
+          <p class="sleep-note" id="telegramNote">Laporan dikirim otomatis sesuai interval saat bot berjalan. Token disimpan lokal di browser (tidak ditampilkan ulang).</p>
+        </div>
+        <div class="tg-actions">
+          <button type="button" id="btnTelegramTest">Kirim laporan sekarang</button>
+          <span class="tg-status" id="telegramStatus" role="status" aria-live="polite"></span>
+        </div>
+      </div>
+
+      <!-- Field lama yang tetap dipakai logika penyimpanan/penguncian global -->
+      <div class="legacy-fields" hidden aria-hidden="true">
+        <input type="number" id="inputMax" min="1" max="20" value="12">
+        <input type="range" id="sliderMax" min="1" max="20" value="12">
+        <input type="number" id="inputMaxDay" min="50" max="200" value="100">
+        <input type="range" id="sliderMaxDay" min="50" max="200" value="100">
+        <input type="number" id="inputLikeHour" min="1" max="20" value="12">
+        <input type="number" id="inputLikeDay" min="1" max="200" value="100">
+        <input type="number" id="inputCommentHour" min="1" max="20" value="6">
+        <input type="number" id="inputCommentDay" min="1" max="200" value="50">
+      </div>
+    </section>
+
+    <footer class="dock">
+      <button type="button" class="btn-main" id="btnStart">
+        <span class="ico" aria-hidden="true">▶</span>
+        <span id="btnStartLabel">Mulai bot</span>
+      </button>
+      <button type="button" class="btn-main hidden" id="btnStop">
+        <span class="ico" aria-hidden="true">■</span>
+        <span>Hentikan bot</span>
+      </button>
+      <button type="button" class="btn-monitor" id="btnMonitor">Monitor <span aria-hidden="true">↗</span></button>
+      <div class="dock-license" id="licenseLine" title="" role="status" aria-live="polite">
+        <span class="license-dot" aria-hidden="true"></span>
+        <span class="license-text" id="licenseText">Lisensi: memeriksa…</span>
+        <span class="license-extra" id="licenseExtra"></span>
+      </div>
+      <div class="dock-meta">
+        <span>Tuntasin</span>
+        <span class="dock-meta-right">
+          <span class="app-version" id="appVersionLabel">v2.42.0</span>
+          <button type="button" id="btnCheckUpdate">Cek update</button>
+        </span>
+      </div>
+    </footer>
+  </article>
+
+  <script src="popup.js"></script>
+</body>
+</html>

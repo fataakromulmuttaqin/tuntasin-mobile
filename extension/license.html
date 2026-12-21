@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Aktivasi Lisensi — Tuntasin</title>
+  <link rel="icon" type="image/png" href="icons/icon32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;0,9..144,800;1,9..144,600;1,9..144,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="license.css">
+</head>
+<body>
+  <main class="lic-sheet" id="licSheet" aria-labelledby="licTitle">
+    <header class="lic-head">
+      <div class="lic-brand">
+        <img src="icons/icon48.png" alt="" class="lic-icon" aria-hidden="true">
+        <div>
+          <span class="lic-kicker">PR.Social · Multi-network</span>
+          <div class="lic-logo">Tuntas<em>in</em></div>
+        </div>
+      </div>
+      <span class="lic-stamp" id="licStamp">LISENSI</span>
+    </header>
+
+    <section class="lic-body">
+      <div class="welcome-note hidden" id="welcomeNote">
+        Terima kasih sudah memasang <b>Tuntasin</b>. Masukkan License Key dari pemilik aplikasi untuk membuka bot.
+      </div>
+
+      <div class="lic-eyebrow" id="licEyebrow">Aktivasi Lisensi</div>
+      <h1 id="licTitle">Masukkan License Key</h1>
+      <p class="lic-sub" id="licSub">
+        Tuntasin memakai lisensi <b>Ed25519</b> yang sama dengan <b>RX-78 Alpha Trade</b> / Alpha-Trade
+        (format <code>ATLIC1.…</code>). Tempel License Key yang Anda terima, lalu tekan <b>Aktifkan Lisensi</b>.
+      </p>
+
+      <div class="lic-reason hidden" id="licReason" role="status" aria-live="polite"></div>
+
+      <div class="lic-active hidden" id="licActive" aria-live="polite">
+        <div class="lic-ok-row">
+          <span class="lic-ok-mark" aria-hidden="true">✓</span>
+          <div>
+            <b>Lisensi Aktif</b>
+            <small id="licActivePlan">—</small>
+          </div>
+        </div>
+        <dl class="lic-facts">
+          <div><dt>Pemilik</dt><dd id="licBuyer">—</dd></div>
+          <div><dt>Paket</dt><dd id="licPlan">—</dd></div>
+          <div><dt>Masa berlaku</dt><dd id="licExpiry">—</dd></div>
+          <div><dt>License Key</dt><dd id="licMasked" class="mono">—</dd></div>
+        </dl>
+      </div>
+
+      <form class="lic-form" id="licForm" novalidate>
+        <label for="licenseKey">License Key</label>
+        <textarea id="licenseKey" name="licenseKey" rows="3" spellcheck="false" autocomplete="off"
+          autocapitalize="off" placeholder="ATLIC1.…" aria-describedby="licHint licMsg"></textarea>
+        <p class="lic-hint" id="licHint">Hanya berlaku untuk perangkat ini. Lisensi diverifikasi offline — License Key tidak dikirim ke server mana pun.</p>
+        <button type="submit" class="lic-btn" id="btnActivate">
+          <span class="lic-btn-ico" aria-hidden="true">▶</span>
+          <span id="btnActivateLabel">Aktifkan Lisensi</span>
+        </button>
+        <div class="lic-msg hidden" id="licMsg" role="alert" aria-live="assertive"></div>
+      </form>
+
+      <div class="lic-actions hidden" id="licActions">
+        <a class="lic-btn lic-btn-ghost" id="linkOpenApp" href="dashboard.html">Buka Dashboard</a>
+        <button type="button" class="lic-btn lic-btn-ghost hidden" id="btnReloadPopup">Muat ulang Popup</button>
+      </div>
+    </section>
+
+    <footer class="lic-foot">
+      <span>Lisensi offline · Ed25519 · format ATLIC1</span>
+      <span id="licVersion">Tuntasin</span>
+    </footer>
+  </main>
+  <script src="license.js"></script>
+</body>
+</html>

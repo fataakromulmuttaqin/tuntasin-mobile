@@ -1,0 +1,504 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tuntasin — Buku Besar Monitor</title>
+  <link rel="icon" type="image/png" href="icons/icon32.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,650;0,9..144,800;1,9..144,600;1,9..144,700&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div class="page">
+
+    <!-- ── MASTHEAD ─────────────────────────────────────────────── -->
+    <header class="masthead">
+      <div class="brand-block">
+        <img src="icons/icon48.png" alt="" class="brand-icon" aria-hidden="true">
+        <div class="brand-copy">
+          <span class="brand-kicker" id="dashBrandKicker">3 Platform · PR.Social + FoxiGrow + TurboAbonnes</span>
+          <h1>Tuntas<em>in</em> <span class="masthead-divider">/</span> <span class="masthead-sub">Buku Besar</span></h1>
+        </div>
+      </div>
+
+      <div class="masthead-info">
+        <div class="masthead-meta-row">
+          <span class="license-pill" id="dashLicenseBadge" title="">Lisensi: memeriksa…</span>
+          <span class="mode-badge hidden" id="modeBadge">Ekstensi</span>
+          <span class="issue-line" id="dashDate">Monitor langsung</span>
+        </div>
+        <div class="topbar-links" aria-label="Tautan platform">
+          <a href="https://pr.social/tasks" target="_blank" rel="noopener noreferrer" class="topbar-link" id="dashTopbarLinkPrs">PR.Social Tasks <span aria-hidden="true">↗</span></a>
+          <a href="https://foxigrow.com/dashboard/wallet" target="_blank" rel="noopener noreferrer" class="topbar-link" id="dashTopbarLinkFoxi">FoxiGrow Wallet <span aria-hidden="true">↗</span></a>
+          <a href="https://app.turboabonnes.com/wallet" target="_blank" rel="noopener noreferrer" class="topbar-link" id="dashTopbarLinkTurbo">TurboAbonnes Wallet <span aria-hidden="true">↗</span></a>
+        </div>
+      </div>
+
+      <div class="run-stamp dash-stamp" id="dashStamp" data-state="idle" aria-live="polite" title="Status bot">
+        <span class="stamp-main" id="dashStampText">SIAGA</span>
+        <span class="stamp-time" id="dashStampTime">--:--</span>
+      </div>
+    </header>
+
+    <div class="layout">
+
+      <!-- ── KOLOM KIRI ──────────────────────────────────────────── -->
+      <aside class="left-rail">
+
+        <!-- Status mesin -->
+        <section class="panel status-panel" aria-labelledby="statusHeading">
+          <div class="panel-head">
+            <h2 id="statusHeading">Status Mesin</h2>
+            <span class="panel-tag">3 platform</span>
+          </div>
+
+          <h3 class="hero-title" id="heroStatus">Bot istirahat</h3>
+          <p class="hero-sub">
+            <span id="phaseText">Siap dijalankan.</span>
+            <span class="hero-runtime hidden" id="kpiRuntime"></span>
+          </p>
+
+          <div class="mode-chips" id="modeChips" aria-label="Status tiap platform">
+            <div class="mode-chip" id="chipPrs">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span class="chip-name">PR.Social</span>
+              <b class="chip-state" id="chipPrsState">—</b>
+            </div>
+            <div class="mode-chip" id="chipFoxi">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span class="chip-name">FoxiGrow</span>
+              <b class="chip-state" id="chipFoxiState">—</b>
+            </div>
+            <div class="mode-chip" id="chipTurbo">
+              <span class="chip-dot" aria-hidden="true"></span>
+              <span class="chip-name">TurboAbonnes</span>
+              <b class="chip-state" id="chipTurboState">—</b>
+            </div>
+          </div>
+          <p class="mode-chips-note" id="modeChipsNote">Bot mengerjakan semua mode aktif secara bergiliran.</p>
+
+          <p class="last-action" id="dashLastAction">Terakhir: belum ada aktivitas.</p>
+
+          <div class="alert-line hidden" id="alertBanner">
+            <strong id="alertTitle">Perhatian:</strong>
+            <span id="alertText"></span>
+          </div>
+
+          <div class="recheck-line hidden" id="recheckBanner">
+            <span class="recheck-dot" id="recheckDot"></span>
+            <span><span id="recheckTitle">Recheck My Tasks</span>: <span id="recheckDesc">Memeriksa...</span></span>
+            <span class="hidden" id="recheckCount"></span>
+          </div>
+
+          <div class="cooldown-card hidden" id="cooldownBanner">
+            <div class="cooldown-meta">
+              <span class="cooldown-title" id="cooldownTitle">sampai bot lanjut</span>
+              <span class="cooldown-desc hidden" id="cooldownDesc"></span>
+            </div>
+            <div class="cooldown-clock" id="cooldownClock">00:00:00</div>
+          </div>
+
+          <div class="control-box">
+            <button class="btn-primary" id="btnStart" type="button">
+              <span class="ico" aria-hidden="true">▶</span> Mulai bot
+            </button>
+            <button class="btn-primary hidden" id="btnStop" type="button">
+              <span class="ico" aria-hidden="true">■</span> Hentikan bot
+            </button>
+          </div>
+        </section>
+
+        <!-- Saldo & pendapatan 3 platform -->
+        <section class="panel earn-panel" aria-labelledby="earnHeading">
+          <div class="earn-head">
+            <span class="label-mono" id="earnHeading">Saldo &amp; Pendapatan</span>
+            <span class="earn-sync" id="dashEarnSync">3 platform</span>
+          </div>
+
+          <div class="earn-platform" id="earnRowPrs">
+            <div class="earn-platform-head">
+              <span class="earn-platform-name">PR.Social</span>
+              <span class="earn-platform-tag">USD · total pendapatan</span>
+            </div>
+            <div class="earn-platform-figure" id="earnPrsFigure">$0.0000</div>
+            <div class="earn-platform-sub" id="earnPrsSub">Hari ini $0.0000 · Sesi ini $0.0000 · Tinjauan $0.0000</div>
+          </div>
+
+          <div class="earn-platform" id="earnRowFoxi">
+            <div class="earn-platform-head">
+              <span class="earn-platform-name">FoxiGrow</span>
+              <span class="earn-platform-tag">USDT · saldo siap tarik</span>
+            </div>
+            <div class="earn-platform-figure" id="earnFoxiFigure">$0.0000</div>
+            <div class="earn-platform-sub" id="earnFoxiSub">Hari ini $0.0000 · Total $0.0000 · Sesi ini $0.0000</div>
+          </div>
+
+          <div class="earn-platform" id="earnRowTurbo">
+            <div class="earn-platform-head">
+              <span class="earn-platform-name">TurboAbonnes</span>
+              <span class="earn-platform-tag">EUR · saldo wallet</span>
+            </div>
+            <div class="earn-platform-figure" id="earnTurboFigure">€0.0000</div>
+            <div class="earn-platform-sub" id="earnTurboSub">Dalam tinjauan €0.0000 · Hari ini €0.0000 · Total €0.0000 · Sesi ini €0.0000</div>
+          </div>
+        </section>
+
+        <!-- Penyetelan cepat PR.Social -->
+        <section class="settings-card panel" id="settingsCard">
+          <button class="settings-toggle" id="settingsHeader" type="button" aria-expanded="false" aria-controls="settingsForm">
+            <span class="settings-title-group">
+              <span class="settings-title">Penyetelan Cepat</span>
+              <span class="settings-sub">khusus PR.Social · batas &amp; filter</span>
+            </span>
+            <span class="settings-right">
+              <span class="settings-summary" id="settingsSummary">12/jam, 100/hari</span>
+              <span class="chevron" aria-hidden="true">▾</span>
+            </span>
+          </button>
+
+          <form class="settings-form hidden" id="settingsForm">
+            <div class="lock-notice hidden" id="settingsLockNotice">Hentikan bot untuk mengubah batas</div>
+            <p class="qs-note">Hanya mengubah profil <b>PR.Social</b>. Setelan <b>FoxiGrow</b> &amp; <b>TurboAbonnes</b> (jenis tugas, jaringan, pagu per platform, filter reward, tarik saldo) diatur di popup tab masing-masing.</p>
+
+            <div class="setting-item setting-row">
+              <label class="switch-label" for="cfgFollowOn">Follow / Subscribe / Join</label>
+              <label class="switch">
+                <input type="checkbox" id="cfgFollowOn" checked>
+                <span class="switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-item slider-item">
+              <div class="setting-head">
+                <label for="cfgHour">Batas Follow per jam</label>
+                <input type="number" class="num-input" id="cfgHourNum" min="1" max="20" value="12">
+              </div>
+              <input type="range" class="slider slider-hour" id="cfgHour" min="1" max="20" value="12">
+            </div>
+
+            <div class="setting-item slider-item">
+              <div class="setting-head">
+                <label for="cfgDay">Batas Follow per hari</label>
+                <input type="number" class="num-input" id="cfgDayNum" min="50" max="200" value="100">
+              </div>
+              <input type="range" class="slider slider-day" id="cfgDay" min="50" max="200" value="100">
+            </div>
+
+            <div class="setting-item setting-row">
+              <label class="switch-label" for="cfgLikeOn">Like</label>
+              <label class="switch">
+                <input type="checkbox" id="cfgLikeOn" checked>
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="setting-item setting-row">
+              <span class="reward-hint">Like · jam / hari</span>
+              <div class="num-pair">
+                <input type="number" class="num-input" id="cfgLikeHour" min="1" max="20" value="12" aria-label="Batas Like per jam">
+                <span>/</span>
+                <input type="number" class="num-input" id="cfgLikeDay" min="1" max="200" value="100" aria-label="Batas Like per hari">
+              </div>
+            </div>
+
+            <div class="setting-item setting-row">
+              <label class="switch-label" for="cfgCommentOn">Komen</label>
+              <label class="switch">
+                <input type="checkbox" id="cfgCommentOn" checked>
+                <span class="switch-track"></span>
+              </label>
+            </div>
+            <div class="setting-item setting-row">
+              <span class="reward-hint">Komentar · jam / hari</span>
+              <div class="num-pair">
+                <input type="number" class="num-input" id="cfgCommentHour" min="1" max="20" value="6" aria-label="Batas Komentar per jam">
+                <span>/</span>
+                <input type="number" class="num-input" id="cfgCommentDay" min="1" max="200" value="50" aria-label="Batas Komentar per hari">
+              </div>
+            </div>
+
+            <div class="setting-item setting-row">
+              <div>
+                <label class="switch-label" for="cfgMinRewardOn">Filter reward minimal</label>
+                <div class="reward-hint">Lewati task PR.Social di bawah jumlah ini</div>
+              </div>
+              <label class="switch">
+                <input type="checkbox" id="cfgMinRewardOn">
+                <span class="switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-item" id="cfgRewardBox">
+              <div class="reward-input-box" id="cfgRewardInputBox">
+                <span class="reward-prefix">$</span>
+                <input type="number" class="reward-field" id="cfgMinRewardVal" min="0" step="0.0001" value="0.0020" aria-label="Reward minimal">
+                <span class="reward-suffix">per task</span>
+              </div>
+            </div>
+
+            <div class="setting-item setting-row">
+              <label class="switch-label" for="cfgMonitorOn">Kirim data ke Web Monitor</label>
+              <label class="switch">
+                <input type="checkbox" id="cfgMonitorOn">
+                <span class="switch-track"></span>
+              </label>
+            </div>
+
+            <div class="setting-item setting-row hidden" id="cfgMonitorTokenRow">
+              <input type="text" class="num-input num-input-wide" id="cfgMonitorTokenField" readonly aria-label="Token Web Monitor">
+              <button type="button" class="btn-pill-sm" id="cfgBtnCopyToken">Salin</button>
+            </div>
+
+            <div class="sync-note" id="syncNote"></div>
+          </form>
+        </section>
+
+        <!-- Perlindungan aktif -->
+        <details class="protections-details panel">
+          <summary class="protections-summary">
+            <span>Perlindungan aktif</span>
+            <span class="chevron" aria-hidden="true">▾</span>
+          </summary>
+          <ul class="protections-list">
+            <li><b>PR.Social</b> — kuota &amp; pacing per platform (follow/like/komentar), jeda kuota jam/hari, recheck My Tasks, auto-withdraw ke metode &amp; alamat tersimpan di PR.Social.</li>
+            <li><b>FoxiGrow</b> — klaim &amp; verifikasi quest, timer verifyDelay, Reddit warm-up guard, jeda gate FoxiGrow tidak menghentikan mode lain saat multi-mode.</li>
+            <li><b>TurboAbonnes</b> — task desk Livewire (Follow/Like/Komentar · TikTok/YouTube/Facebook/Instagram), cooldown TikTok follow, gate like TikTok, auto-withdraw min €0,10 (20 task approved + payout address + kode email).</li>
+            <li>Deteksi limit, captcha, butuh login, trap skip bertingkat, jam tidur &amp; jeda keamanan global berlaku untuk semua mode aktif.</li>
+          </ul>
+        </details>
+      </aside>
+
+      <!-- ── AREA KANAN ──────────────────────────────────────────── -->
+      <main class="right-area">
+
+        <!-- Banner update -->
+        <section class="update-banner hidden" id="updateBanner" aria-live="polite">
+          <div class="update-banner-head">
+            <div class="update-banner-title-wrap">
+              <span class="update-badge" id="updateBadgeText">Update tersedia</span>
+              <span class="update-cur-ver" id="updateCurrentVer"></span>
+            </div>
+            <button type="button" class="update-close" id="btnDismissUpdate" title="Tutup pengingat versi ini" aria-label="Tutup pengingat update">&times;</button>
+          </div>
+          <ul class="update-changelog hidden" id="updateChangelog"></ul>
+          <div class="update-banner-foot">
+            <div class="update-actions">
+              <a class="update-btn-download" id="btnDownloadUpdate" href="#" target="_blank" rel="noopener noreferrer">Unduh update (.zip)</a>
+              <a class="update-link-notes hidden" id="linkReleaseNotes" href="#" target="_blank" rel="noopener noreferrer">Lihat Changelog</a>
+            </div>
+            <span class="update-hint">Ekstrak menimpa folder lama lalu klik Reload (↻) di ekstensi agar setting tetap aman.</span>
+          </div>
+        </section>
+
+        <!-- Status 3 platform -->
+        <section class="platforms-panel panel" aria-labelledby="platformsHeading">
+          <div class="panel-head">
+            <h2 id="platformsHeading">Status 3 Platform</h2>
+            <span class="panel-tag" id="platformsSummary">PR.Social · FoxiGrow · TurboAbonnes</span>
+          </div>
+          <div class="platform-grid">
+
+            <!-- PR.Social -->
+            <article class="platform-card platform-prs" id="pcardPrs" aria-labelledby="pcardPrsTitle">
+              <header class="pc-head">
+                <div class="pc-title">
+                  <span class="pc-mark" aria-hidden="true">PS</span>
+                  <div>
+                    <h3 id="pcardPrsTitle">PR.Social</h3>
+                    <span class="pc-role">Task media sosial · USD</span>
+                  </div>
+                </div>
+                <span class="pc-badge" id="pcardPrsBadge">NONAKTIF</span>
+              </header>
+              <p class="pc-status" id="pcardPrsStatus">—</p>
+              <dl class="pc-stats">
+                <div class="pc-stat"><dt>Hari ini</dt><dd id="pcardPrsToday">$0.0000</dd></div>
+                <div class="pc-stat"><dt>Total pendapatan</dt><dd id="pcardPrsTotal">$0.0000</dd></div>
+                <div class="pc-stat"><dt>Saldo dompet</dt><dd id="pcardPrsBalance">$0.0000</dd></div>
+                <div class="pc-stat"><dt>Total ditarik</dt><dd id="pcardPrsWithdrawn">$0.0000</dd></div>
+                <div class="pc-stat"><dt>Task sesi ini</dt><dd id="pcardPrsTasks">0</dd></div>
+                <div class="pc-stat"><dt>Antrean tinjauan</dt><dd id="pcardPrsPending">0 · $0.0000</dd></div>
+                <div class="pc-stat"><dt>Kuota Follow</dt><dd id="pcardPrsQuotaFollow">—</dd></div>
+                <div class="pc-stat"><dt>Kuota Like</dt><dd id="pcardPrsQuotaLike">—</dd></div>
+                <div class="pc-stat"><dt>Kuota Komentar</dt><dd id="pcardPrsQuotaComment">—</dd></div>
+                <div class="pc-stat"><dt>Error sesi</dt><dd id="pcardPrsErrors">0</dd></div>
+                <div class="pc-stat"><dt>Auto withdraw</dt><dd id="pcardPrsWithdraw">—</dd></div>
+              </dl>
+              <div class="pc-extra">
+                <span class="pc-extra-label">Task berjalan</span>
+                <div class="pc-task" id="pcardPrsTask">Belum ada task berjalan.</div>
+              </div>
+              <p class="pc-note"><b>Fungsi:</b> kerjakan task PR.Social (follow, like, komentar, view/other sesuai setelan) lalu kirim bukti. <b>Auto-withdraw:</b> saldo ≥ threshold ditarik ke metode &amp; alamat yang tersimpan di akun PR.Social.</p>
+            </article>
+
+            <!-- FoxiGrow -->
+            <article class="platform-card platform-foxi" id="pcardFoxi" aria-labelledby="pcardFoxiTitle">
+              <header class="pc-head">
+                <div class="pc-title">
+                  <span class="pc-mark" aria-hidden="true">FG</span>
+                  <div>
+                    <h3 id="pcardFoxiTitle">FoxiGrow</h3>
+                    <span class="pc-role">Quest foxigrow.com · USD</span>
+                  </div>
+                </div>
+                <span class="pc-badge" id="pcardFoxiBadge">NONAKTIF</span>
+              </header>
+              <p class="pc-status" id="pcardFoxiStatus">—</p>
+              <dl class="pc-stats">
+                <div class="pc-stat"><dt>Saldo USDT</dt><dd id="pcardFoxiBalance">—</dd></div>
+                <div class="pc-stat"><dt>FG Coin</dt><dd id="pcardFoxiPoints">—</dd></div>
+                <div class="pc-stat"><dt>Hari ini</dt><dd id="pcardFoxiToday">$0.0000</dd></div>
+                <div class="pc-stat"><dt>Total pendapatan</dt><dd id="pcardFoxiTotal">$0.0000</dd></div>
+                <div class="pc-stat"><dt>Total ditarik</dt><dd id="pcardFoxiWithdrawn">$0.0000</dd></div>
+                <div class="pc-stat"><dt>Task sesi ini</dt><dd id="pcardFoxiTasks">0</dd></div>
+                <div class="pc-stat"><dt>Quest selesai</dt><dd id="pcardFoxiCompleted">—</dd></div>
+                <div class="pc-stat"><dt>Check-in harian</dt><dd id="pcardFoxiCheckin">—</dd></div>
+                <div class="pc-stat"><dt>Reddit warm-up</dt><dd id="pcardFoxiReddit">—</dd></div>
+                <div class="pc-stat"><dt>Error sesi</dt><dd id="pcardFoxiErrors">0</dd></div>
+                <div class="pc-stat"><dt>Auto withdraw</dt><dd id="pcardFoxiWithdraw">—</dd></div>
+              </dl>
+              <div class="pc-extra">
+                <span class="pc-extra-label">Quest berjalan</span>
+                <div class="pc-task" id="pcardFoxiTask">Belum ada quest berjalan.</div>
+              </div>
+              <p class="pc-note"><b>Fungsi:</b> klaim &amp; kerjakan quest dari foxigrow.com/dashboard lalu verifikasi otomatis. <b>Auto-withdraw:</b> saldo USDT ≥ minimal $2 dikirim ke alamat BEP20 tersimpan (fee 5% bila &lt; $5).</p>
+            </article>
+
+            <!-- TurboAbonnes -->
+            <article class="platform-card platform-turbo" id="pcardTurbo" aria-labelledby="pcardTurboTitle">
+              <header class="pc-head">
+                <div class="pc-title">
+                  <span class="pc-mark" aria-hidden="true">TA</span>
+                  <div>
+                    <h3 id="pcardTurboTitle">TurboAbonnes</h3>
+                    <span class="pc-role">Task app.turboabonnes.com · EUR</span>
+                  </div>
+                </div>
+                <span class="pc-badge" id="pcardTurboBadge">NONAKTIF</span>
+              </header>
+              <p class="pc-status" id="pcardTurboStatus">—</p>
+              <dl class="pc-stats">
+                <div class="pc-stat"><dt>Saldo wallet</dt><dd id="pcardTurboBalance">—</dd></div>
+                <div class="pc-stat"><dt>Dalam tinjauan</dt><dd id="pcardTurboInReview">€0.0000</dd></div>
+                <div class="pc-stat"><dt>Hari ini</dt><dd id="pcardTurboToday">€0.0000</dd></div>
+                <div class="pc-stat"><dt>Total pendapatan</dt><dd id="pcardTurboTotal">€0.0000</dd></div>
+                <div class="pc-stat"><dt>Total ditarik</dt><dd id="pcardTurboWithdrawn">€0.0000</dd></div>
+                <div class="pc-stat"><dt>Task sesi ini</dt><dd id="pcardTurboTasks">0</dd></div>
+                <div class="pc-stat"><dt>Harian</dt><dd id="pcardTurboDaily">0 / 200</dd></div>
+                <div class="pc-stat"><dt>Status wallet</dt><dd id="pcardTurboWallet">—</dd></div>
+                <div class="pc-stat"><dt>Gate like TikTok</dt><dd id="pcardTurboGate">—</dd></div>
+                <div class="pc-stat"><dt>Error sesi</dt><dd id="pcardTurboErrors">0</dd></div>
+                <div class="pc-stat"><dt>Auto withdraw</dt><dd id="pcardTurboWithdraw">—</dd></div>
+              </dl>
+              <div class="pc-extra">
+                <span class="pc-extra-label">Task berjalan</span>
+                <div class="pc-task" id="pcardTurboTask">Belum ada task berjalan.</div>
+              </div>
+              <p class="pc-note"><b>Fungsi:</b> ambil task TurboAbonnes (Follow/Like/Komentar · TikTok/YouTube/Facebook/Instagram), jalankan aksi, lalu Check my follow atau upload bukti. <b>Auto-withdraw:</b> saldo ≥ €0,10 setelah 20 task approved + payout address + kode email.</p>
+            </article>
+
+          </div>
+        </section>
+
+        <!-- Alur kerja -->
+        <section class="pipeline-panel panel" aria-labelledby="pipelineHeading">
+          <div class="panel-head">
+            <h2 id="pipelineHeading">Alur Kerja</h2>
+            <span class="panel-tag" id="pipelineModeTag">PR.Social · 6 fase</span>
+          </div>
+          <div class="pipeline" id="pipeline" aria-label="Progres fase bot">
+            <div class="step" data-step="clicking_start">
+              <span class="step-dot"></span>
+              <span class="step-num">01</span>
+              <span class="step-label" data-step-label>Ambil task</span>
+            </div>
+            <div class="step" data-step="waiting_link">
+              <span class="step-dot"></span>
+              <span class="step-num">02</span>
+              <span class="step-label" data-step-label>Baca detail</span>
+            </div>
+            <div class="step" data-step="opening_instagram">
+              <span class="step-dot"></span>
+              <span class="step-num">03</span>
+              <span class="step-label" data-step-label>Buka target</span>
+            </div>
+            <div class="step" data-step="waiting_follow">
+              <span class="step-dot"></span>
+              <span class="step-num">04</span>
+              <span class="step-label" data-step-label>Jalankan aksi</span>
+            </div>
+            <div class="step" data-step="returning_prsocial">
+              <span class="step-dot"></span>
+              <span class="step-num">05</span>
+              <span class="step-label" data-step-label>Ambil bukti</span>
+            </div>
+            <div class="step" data-step="clicking_check">
+              <span class="step-dot"></span>
+              <span class="step-num">06</span>
+              <span class="step-label" data-step-label>Cek hasil</span>
+            </div>
+          </div>
+        </section>
+
+        <!-- Catatan aktivitas -->
+        <section class="log-card panel" aria-labelledby="logHeading">
+          <div class="log-head">
+            <div class="log-title-wrap">
+              <h2 id="logHeading">Catatan Aktivitas</h2>
+              <span class="panel-tag" id="logScopeTag">semua platform</span>
+            </div>
+            <div class="log-tabs" role="tablist" aria-label="Filter platform log">
+              <button class="log-tab active" id="tabLogAll" type="button" role="tab" aria-selected="true" data-log-platform="all">Semua</button>
+              <button class="log-tab" id="tabLogPrs" type="button" role="tab" aria-selected="false" data-log-platform="prs">PR.Social</button>
+              <button class="log-tab" id="tabLogFoxi" type="button" role="tab" aria-selected="false" data-log-platform="foxi">FoxiGrow</button>
+              <button class="log-tab" id="tabLogTurbo" type="button" role="tab" aria-selected="false" data-log-platform="turbo">TurboAbonnes</button>
+              <button class="log-tab" id="tabLogWarn" type="button" role="tab" aria-selected="false">Perlu perhatian <span id="warnCountBadge">0</span></button>
+            </div>
+            <div class="log-actions">
+              <button class="btn-pill-sm" id="btnCopyLogs" type="button">Salin</button>
+              <button class="btn-text-sm" id="btnClearLogs" type="button">Bersihkan</button>
+            </div>
+          </div>
+          <div class="log-box" id="logTerminal">
+            <div class="log-empty">Belum ada log aktivitas.</div>
+          </div>
+        </section>
+
+        <!-- Log developer -->
+        <details class="devlog-card panel" id="devLogDetails">
+          <summary class="devlog-summary">
+            <span class="devlog-title">Log Developer</span>
+            <span class="devlog-right">
+              <span class="devlog-status" id="devLogStatus">Kosong</span>
+              <span class="chevron" aria-hidden="true">▾</span>
+            </span>
+          </summary>
+          <div class="devlog-body">
+            <div class="devlog-toolbar">
+              <select class="devlog-date-select" id="devLogDateSelect" title="Pilih tanggal log"></select>
+              <div class="log-actions">
+                <button class="btn-pill-sm" id="btnCopyDevLogs" type="button">Salin</button>
+                <button class="btn-text-sm" id="btnClearDevLogs" type="button">Bersihkan</button>
+              </div>
+            </div>
+            <div class="log-box devlog-terminal" id="devLogTerminal">
+              <div class="log-empty">Belum ada log developer tersimpan.</div>
+            </div>
+          </div>
+        </details>
+      </main>
+    </div>
+
+    <footer class="footer">
+      <span class="footer-brand">Tuntasin · <span id="dashVersionLabel">v2.42.0</span> · Buku Besar</span>
+      <span class="footer-license" id="dashLicenseFooter"></span>
+      <span class="footer-links">
+        <button type="button" class="btn-check-update" id="btnCheckUpdate">Cek update</button>
+        <a href="https://github.com/fataakromulmuttaqin/tuntasin" target="_blank" rel="noopener noreferrer">Repo GitHub</a>
+      </span>
+    </footer>
+  </div>
+  <script src="dashboard.js"></script>
+</body>
+</html>

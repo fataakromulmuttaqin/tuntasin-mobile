@@ -1,0 +1,92 @@
+{
+  "manifest_version": 3,
+  "name": "Tuntasin",
+  "short_name": "Tuntasin",
+  "description": "Bot otomatis tugas PR.Social untuk Instagram, YouTube, TikTok, Telegram, GitHub, X, dan jaringan lain.",
+  "version": "2.42.0",
+  "minimum_chrome_version": "116",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    },
+    "default_title": "Tuntasin"
+  },
+  "background": {
+    "service_worker": "sw.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "alarms",
+    "tabs",
+    "scripting",
+    "notifications",
+    "idle",
+    "webRequest",
+    "activeTab"
+  ],
+  "host_permissions": [
+    "https://pr.social/*",
+    "http://localhost:8787/*",
+    "http://127.0.0.1:8787/*",
+    "https://*.instagram.com/*",
+    "https://*.youtube.com/*",
+    "https://youtu.be/*",
+    "https://*.tiktok.com/*",
+    "https://web.telegram.org/*",
+    "https://t.me/*",
+    "https://*.github.com/*",
+    "https://*.x.com/*",
+    "https://*.twitter.com/*",
+    "https://*.facebook.com/*",
+    "https://*.threads.net/*",
+    "https://*.linkedin.com/*",
+    "https://*.reddit.com/*",
+    "https://*.pinterest.com/*",
+    "https://*.snapchat.com/*",
+    "https://*.discord.com/*",
+    "https://*.twitch.tv/*",
+    "https://*.kick.com/*",
+    "https://*.soundcloud.com/*",
+    "https://*.spotify.com/*",
+    "https://*.bsky.app/*",
+    "https://*.vk.com/*",
+    "https://*.dzen.ru/*",
+    "https://*.bilibili.com/*",
+    "https://*.rumble.com/*",
+    "https://*.clapperapp.com/*",
+    "https://*.quora.com/*",
+    "https://*.likee.video/*",
+    "https://*.lemon8-app.com/*",
+    "https://*.max.ru/*",
+    "https://*.audius.co/*",
+    "https://*.bandcamp.com/*",
+    "https://*.nicovideo.jp/*",
+    "https://*.coub.com/*",
+    "https://*.artstation.com/*",
+    "https://*/*",
+    "http://*/*",
+    "<all_urls>"
+  ],
+  "content_scripts": [
+    {
+      "matches": ["https://pr.social/*"],
+      "js": ["cs-prsocial.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://www.instagram.com/*", "https://instagram.com/*"],
+      "js": ["cs-instagram.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}
