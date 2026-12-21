@@ -1824,21 +1824,58 @@
     return /sign in to x|join x today|sign in to continue|log in to x/i.test(txt) && !twLoggedIn();
   }
 
+  // Ambil artikel tweet utama (bukan balasan/tweet lain di bawahnya) berdasarkan ID status di URL.
+  function twFocalArticle(scope) {
+    const root = scope || twPrimary();
+    const arts = visibleAll('article', root);
+    if (!arts.length) return null;
+    const m = /\/status\/(\d+)/.exec(String(location.pathname || '')) || /\/status\/(\d+)/.exec(String(location.href || ''));
+    const id = m ? m[1] : '';
+    if (id) {
+      const focal = arts.find(a => {
+        const links = a.querySelectorAll('a[href*="/status/"]');
+        for (const l of links) if (String(l.getAttribute('href') || '').includes('/status/' + id)) return true;
+        return false;
+      });
+      if (focal) return focal;
+    }
+    return arts[0];
+  }
+
   async function twLike(p) {
     await waitFor(() => document.querySelector('[data-testid="primaryColumn"], article, main'), 12000);
     if (notLoggedIn()) return { status: 'needs_login' };
     const scope = twPrimary();
     const likeButtons = () => {
-      const old = visibleAll('[data-testid="like"], [data-testid="unlike"]', scope);
-      if (old.length) return old.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top);
-      return twTopButtons(scope)
-        .filter(x => /\blikes?\.\s*(like|liked)\b/.test(x.aria) || (x.el.querySelector('use[href="#icon-heart"]') && /\blike/.test(x.aria)))
-        .map(x => x.el);
+      const root = twFocalArticle(scope) || scope;
+      const old = visibleAll('[data-testid="like"], [data-testid="unlike"]', root);
+      if (old.length) return old.sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top || a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+      // UI X 2026 tanpa data-testid: kenali tombol Like dari aria-label (multi-bahasa) / ikon hati,
+      // lalu fallback urutan tombol engagement X (reply, repost, like, bookmark, share).
+      const btns = twTopButtons(root);
+      const isLikeAria = (a) => {
+        const t = String(a || '').trim();
+        if (!t) return false;
+        if (/\b(?:reply|replies|repost|reposts|bookmark|bookmarks|share|views?)\b/i.test(t) && !/\blikes?\b/i.test(t)) return false;
+        return /\b(?:likes?|liked|suka|menyukai|disukai)\b/i.test(t);
+      };
+      const byAria = btns.filter(x => isLikeAria(x.aria)).map(x => x.el);
+      if (byAria.length) return byAria;
+      const byIcon = btns.filter(x => /(?:icon-heart|icon-like|icon_like|heart)/i.test(String(x.el.innerHTML || ''))).map(x => x.el);
+      if (byIcon.length) return byIcon;
+      const eng = btns.filter(x => /x-engagement-button/i.test(String(x.el.className || '')));
+      if (eng.length >= 3) return [eng[2].el];
+      return [];
     };
     const isLiked = (el) => !!el && (attr(el, 'data-testid') === 'unlike' || attr(el, 'aria-pressed') === 'true'
-      || /\bliked\b/.test(ariaText(el)) || /^unlike$/.test(ariaText(el)));
-    const first = await waitFor(() => likeButtons()[0] || null, 8000, 300);
-    if (!first) return { status: 'not_found', detail: 'tombol Like X tidak ditemukan' };
+      || /\b(?:liked|menyukai|disukai)\b/i.test(ariaText(el)) || /^unlike$/.test(ariaText(el)));
+    const first = await waitFor(() => likeButtons()[0] || null, 12000, 300);
+    if (!first) {
+      if (notLoggedIn()) return { status: 'needs_login' };
+      const head = norm((document.body.innerText || '').slice(0, 1500));
+      const note = /something went wrong|try reloading|whoops/i.test(head) ? ' (halaman X error/timeout)' : '';
+      return { status: 'not_found', detail: `tombol Like X tidak ditemukan${note} [${String(location.pathname || '').slice(0, 60)}]` };
+    }
     if (isLiked(first)) return { status: 'already', detail: 'postingan sudah di-like' };
     clickEl(first, false);
     const ok = await waitFor(() => {

@@ -1,4 +1,8 @@
-# Tuntasin v2.43.0 - Panduan Lengkap
+# Tuntasin v2.43.1 - Panduan Lengkap
+
+> **Baru di v2.43.1 - Fix X/Twitter Like "tombol Like X tidak ditemukan":**
+> - Tombol Like dicari di artikel tweet target (sesuai ID status), aria-label Like/Liked/Suka/Menyukai
+>   dibuat lebih toleran, fallback ikon hati & urutan tombol engagement; tunggu render 12 dtk + detail error.
 
 > **Baru di v2.43.0 - `cli.html` untuk Tuntasin Mobile CLI:**
 > - Halaman kosong `cli.html` menjadi jembatan CDP agar CLI Termux bisa mengontrol ekstensi
