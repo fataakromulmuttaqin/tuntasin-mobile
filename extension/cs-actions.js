@@ -932,10 +932,14 @@
   async function ytView(p) {
     await waitFor(() => document.querySelector('video, #movie_player, ytd-watch-metadata, ytd-reel-video-renderer, #page-header'), 15000);
     if (ytIsSignedOut()) return { status: 'needs_login' };
-    const waitSeconds = Math.max(3, Math.min(120, Number(p.waitSeconds) || 20));
+    const waitSeconds = Math.max(3, Math.min(1800, Number(p.waitSeconds) || 20));
     const vid = document.querySelector('video');
     if (vid) {
-      try { if (vid.paused) await vid.play(); } catch {}
+      try {
+        if (vid.paused) {
+          await vid.play().catch(async () => { try { vid.muted = true; await vid.play(); } catch {} });
+        }
+      } catch {}
     }
     try { window.scrollTo(0, 0); } catch {}
     await sleep(waitSeconds * 1000);
@@ -1499,7 +1503,7 @@
   async function tgView(p) {
     await sleep(1200);
     if (tgPageState() === 'login') return { status: 'needs_login' };
-    const waitSeconds = Math.max(2, Math.min(60, Number(p.waitSeconds) || 6));
+    const waitSeconds = Math.max(2, Math.min(180, Number(p.waitSeconds) || 6));
     await sleep(waitSeconds * 1000);
     return { status: 'ok', detail: `halaman Telegram dibuka ${waitSeconds} detik` };
   }
@@ -1800,6 +1804,20 @@
     }).sort((a, b) => (a.top - b.top) || (a.left - b.left));
   }
 
+  async function twView(p) {
+    const waitSeconds = Math.max(2, Math.min(900, Number(p.waitSeconds) || 8));
+    try { window.scrollTo(0, 0); } catch {}
+    try {
+      const vids = visibleAll('video');
+      const v = vids.find(x => x && (x.offsetWidth > 80 || x.offsetHeight > 60)) || vids[0];
+      if (v && v.paused) {
+        await v.play().catch(async () => { try { v.muted = true; await v.play(); } catch {} });
+      }
+    } catch {}
+    await sleep(waitSeconds * 1000);
+    return { status: 'ok', detail: `halaman X ditonton ${waitSeconds} detik` };
+  }
+
   async function twFollow(p) {
     await waitFor(() => document.querySelector('[data-testid="primaryColumn"], main'), 12000);
     if (!twLoggedIn() && /\/i\/flow\/login|\/login/.test(location.pathname)) return { status: 'needs_login' };
@@ -1993,7 +2011,7 @@
       case 'retweet': case 'repost': return twRetweet(p);
       case 'comment': return twComment(p);
       case 'save': return twSave(p);
-      case 'view': await sleep(Math.max(2, Number(p.waitSeconds) || 8) * 1000); return { status: 'ok', detail: 'halaman X dibuka' };
+      case 'view': return twView(p);
       default: return genericAction(p);
     }
   }
@@ -2093,7 +2111,7 @@
     const kind = String(p.kind || '').toLowerCase();
     await sleep(700);
     if (kind === 'visit' || kind === 'view' || kind === 'play') {
-      const waitSeconds = Math.max(2, Math.min(180, Number(p.waitSeconds) || (kind === 'visit' ? 30 : 15)));
+      const waitSeconds = Math.max(2, Math.min(900, Number(p.waitSeconds) || (kind === 'visit' ? 30 : 15)));
       if (kind !== 'visit') {
         const vid = document.querySelector('video');
         if (vid) { try { if (vid.paused) await vid.play(); } catch {} }

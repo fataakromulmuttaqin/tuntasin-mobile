@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.43.1
+ * Tuntasin - Service Worker (sw.js) v2.44.0
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -2083,7 +2083,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.43.1';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.0';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2110,7 +2110,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.43.1';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.0';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2176,7 +2176,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.43.1';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.0';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
@@ -2582,7 +2582,7 @@ function actionKind(action) {
   if (['comment', 'comment_custom', 'comment_emoji', 'comment_crypto', 'comments'].includes(a)) return 'comment';
   if (['follow', 'followers', 'subscribe', 'join'].includes(a) || isJoinRequestAction(a)) return 'follow';
   if (['like', 'likes', 'like_rec', 'react', 'reaction_rec', 'vote', 'join_vote', 'favorite', 'star', 'upvote'].includes(a)) return 'like';
-  if (['view', 'view_rec', 'view_targeted', 'story_view', 'play', 'ads_view', 'bot_ads_view', 'search_ads_view', 'visit'].includes(a)) return 'view';
+  if (['view', 'view_rec', 'view_targeted', 'story_view', 'play', 'ads_view', 'bot_ads_view', 'search_ads_view', 'keyword_search', 'visit'].includes(a)) return 'view';
   return 'other';
 }
 
@@ -2607,14 +2607,42 @@ function handlerKind(action) {
     comment_like: 'comment_like', share: 'share', retweet: 'retweet', repost: 'repost', save: 'save',
     play: 'play', shazam: 'shazam', view: 'view', view_rec: 'view', view_targeted: 'view',
     story_view: 'view', ads_view: 'view', bot_ads_view: 'view', search_ads_view: 'view', visit: 'visit',
+    keyword_search: 'keyword_search',
   };
   return map[a] || a;
 }
 
-function actionWaitSeconds(action) {
-  const m = /^visit_(\d+)$/i.exec(String(action || ''));
+const ADS_VIEW_ACTIONS = ['ads_view', 'bot_ads_view', 'search_ads_view'];
+function isAdsViewAction(action) {
+  return ADS_VIEW_ACTIONS.includes(String(action || '').toLowerCase());
+}
+
+function actionWaitSeconds(action, label = '') {
+  const a = String(action || '').toLowerCase();
+  const m = /^visit_(\d+)$/i.exec(a);
   if (m) return Math.max(2, Math.min(180, Number(m[1]) || 30));
+  if (isAdsViewAction(a)) {
+    const text = String(label || '');
+    const minM = /(\d+)\s*(?:minutes?|mins?|menit|mnt)\b/i.exec(text);
+    if (minM) return Math.max(5, Math.min(300, Number(minM[1]) * 60));
+    const secM = /(\d+)\s*(?:seconds?|secs?|detik|dtk)\b/i.exec(text);
+    if (secM) return Math.max(5, Math.min(300, Number(secM[1])));
+    return 12;
+  }
   return 0;
+}
+
+// Durasi tonton dari teks tugas (mis. "Watch ... (5 minutes)" / "(3 Minutes)" /
+// "30 detik") → detik. Dipakai FoxiGrow (VIEW / KEYWORD_SEARCH) & TurboAbonnes.
+function parseDurationSeconds(text, fallback = 0) {
+  const s = String(text || '');
+  const mm = /(\d+(?:[.,]\d+)?)\s*(?:minutes?|mins?|menit|mnt)\b/i.exec(s);
+  if (mm) return Math.max(1, Math.min(1800, Math.round(parseFloat(mm[1].replace(',', '.')) * 60)));
+  const sm = /(\d+(?:[.,]\d+)?)\s*(?:seconds?|secs?|detik|dtk)\b/i.exec(s);
+  if (sm) return Math.max(1, Math.min(1800, Math.round(parseFloat(sm[1].replace(',', '.')))));
+  const colon = /(?:^|\s)(\d{1,2}):(\d{2})(?:\s|$)/.exec(s);
+  if (colon) return Math.max(1, Math.min(1800, Number(colon[1]) * 60 + Number(colon[2])));
+  return fallback;
 }
 
 function isCommentAction(action) {
@@ -2623,18 +2651,19 @@ function isCommentAction(action) {
 
 function isSupportedAction(net, action) {
   const a = String(action || '').toLowerCase();
+  const checkA = isAdsViewAction(a) ? 'view' : a;
   const kind = actionKind(a);
   const hk = handlerKind(a);
   const isJoinReq = isJoinRequestAction(a);
   if (kind === 'visit' || a === 'visit') return true;
   // Alias "request" (minta bergabung) hanya didukung di jaringan yang handler-nya menangani join request.
   if (isJoinReq && (net === 'max' || net === 'telegram')) return true;
-  if (net === 'instagram') return ['follow', 'followers', 'like', 'likes', 'comment', 'comment_custom', 'comment_emoji', 'comment_crypto', 'comments', 'comment_like', 'save', 'share', 'view', 'view_rec', 'story_view', 'view_targeted', 'play'].includes(a);
-  if (net === 'youtube') return ['subscribe', 'follow', 'like', 'comment', 'comment_custom', 'comment_emoji', 'comment_crypto', 'comments', 'view', 'play', 'save', 'share', 'favorite'].includes(a);
-  if (net === 'tiktok') return ['follow', 'like', 'like_rec', 'favorite', 'save', 'comment', 'comment_custom', 'comment_emoji', 'comment_crypto', 'comments', 'share', 'repost', 'retweet', 'view', 'play'].includes(a);
-  if (net === 'telegram') return ['join', 'bot_start', 'view'].includes(a);
-  if (net === 'github') return ['star', 'fork', 'follow', 'comment', 'comment_custom', 'view'].includes(a);
-  if (net === 'twitter') return ['follow', 'like', 'retweet', 'repost', 'comment', 'comment_custom', 'save', 'view', 'share'].includes(a);
+  if (net === 'instagram') return ['follow', 'followers', 'like', 'likes', 'comment', 'comment_custom', 'comment_emoji', 'comment_crypto', 'comments', 'comment_like', 'save', 'share', 'view', 'view_rec', 'story_view', 'view_targeted', 'play'].includes(checkA);
+  if (net === 'youtube') return ['subscribe', 'follow', 'like', 'comment', 'comment_custom', 'comment_emoji', 'comment_crypto', 'comments', 'view', 'play', 'save', 'share', 'favorite', 'keyword_search'].includes(checkA);
+  if (net === 'tiktok') return ['follow', 'like', 'like_rec', 'favorite', 'save', 'comment', 'comment_custom', 'comment_emoji', 'comment_crypto', 'comments', 'share', 'repost', 'retweet', 'view', 'play'].includes(checkA);
+  if (net === 'telegram') return ['join', 'bot_start', 'view'].includes(checkA);
+  if (net === 'github') return ['star', 'fork', 'follow', 'comment', 'comment_custom', 'view'].includes(checkA);
+  if (net === 'twitter') return ['follow', 'like', 'retweet', 'repost', 'comment', 'comment_custom', 'save', 'view', 'share'].includes(checkA);
   if (net === 'site') return kind === 'visit' || hk === 'view';
   if (isJoinReq) return false;
   // Jaringan lain: pakai handler generik untuk aksi-aksi sederhana
@@ -3760,7 +3789,8 @@ function mapStartTask(row, d, siteKinds) {
     id, platform, action, label, reward, target, targetUrl, comment, apiCheck,
     expiresAt: expiresInSec > 0 ? now() + expiresInSec * 1000 : 0,
     submitAfterAt: submitAfterSec > 0 ? now() + submitAfterSec * 1000 : 0,
-    waitSeconds: actionWaitSeconds(action),
+    waitSeconds: actionWaitSeconds(action, label),
+    yt: (given && given.yt) || (d && d.watch) || row.yt || null,
     resumed: false,
   };
 }
@@ -3784,7 +3814,8 @@ function mapActiveTask(a, siteKinds) {
     apiCheck,
     expiresAt: Number.isFinite(heldUntil) ? heldUntil : 0,
     submitAfterAt: Number.isFinite(sendAfter) ? sendAfter : 0,
-    waitSeconds: actionWaitSeconds(action),
+    waitSeconds: actionWaitSeconds(action, a.label || ''),
+    yt: a.watch || null,
     resumed: true,
     checking: !!a.checking,
     account: a.account || '',
@@ -3882,6 +3913,60 @@ async function handlePlatformRateLimit(platform, detail = '', orderId = '', wait
   }
 }
 
+// ─── PR.Social: metadata tonton YouTube (row.yt / start.watch) ───────────────
+// Tugas YouTube "Watch the video → Subscribe → We check the subscription" memakai
+// alur resmi: POST /api/tasks/{id}/watch-open → buka video & tonton watch_sec →
+// aksi (subscribe/like/dll) → api-check (too_fast + watch = ulangi sesuai sisa waktu).
+function prParseTimeMs(raw) {
+  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) return raw < 1e12 ? raw * 1000 : raw;
+  if (typeof raw === 'string' && raw.trim()) {
+    const p = Date.parse(raw);
+    if (Number.isFinite(p)) return p;
+  }
+  return 0;
+}
+function prYtWatchSec(w) {
+  const n = Number(w && w.watch_sec);
+  return Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(1800, Math.round(n))) : 60;
+}
+function prYtWatchEnd(w) {
+  const start = prParseTimeMs(w && w.opened_at);
+  return start ? start + prYtWatchSec(w) * 1000 : 0;
+}
+function prYtWatchUrl(task, watch) {
+  const w = watch || {};
+  const raw = [w.url, w.video_url, w.videoUrl, task && task.targetUrl].map(v => String(v || '').trim()).filter(Boolean);
+  for (const c of raw) {
+    let u = c;
+    if (u.startsWith('//')) u = 'https:' + u;
+    if (/^https?:\/\//i.test(u)) return u;
+    if (/^[a-z0-9.-]+\.[a-z]{2,}(?:\/|$)/i.test(u)) return 'https://' + u;
+  }
+  if (w.video_id) return 'https://www.youtube.com/watch?v=' + encodeURIComponent(String(w.video_id));
+  return '';
+}
+async function prYtWatchOpen(orderId, task) {
+  const r = await prApi('POST', `/api/tasks/${encodeURIComponent(orderId)}/watch-open`, {});
+  if (r.ok && r.data && r.data.watch && typeof r.data.watch === 'object') {
+    task.yt = Object.assign({}, task.yt || {}, r.data.watch);
+    return { ok: true, watch: task.yt, r };
+  }
+  return { ok: false, r };
+}
+function prYtWatchRemainingSec(watch) {
+  const w = watch || {};
+  const end = prYtWatchEnd(w);
+  const sec = end ? Math.ceil((end - now()) / 1000) : prYtWatchSec(w);
+  // buffer 2 dtk agar server menganggap waktu tonton lunas
+  return Math.max(0, Math.min(1800, sec + 2));
+}
+function prYtWatchParams(url, waitSec, orderId = '', task = null) {
+  return {
+    platform: 'youtube', action: 'view', kind: 'view', target: '', url: url || '',
+    comment: '', account: '', waitSeconds: waitSec, apiCheck: false, taskId: orderId || '',
+  };
+}
+
 // ─── Siklus Task ──────────────────────────────────────────────────────────────
 async function processTask(task, row, resumed, id) {
   if (!alive(id)) return;
@@ -3902,7 +3987,7 @@ async function processTask(task, row, resumed, id) {
   broadcastState();
 
   log(`${resumed ? 'Melanjutkan task in-progress' : 'Mengambil task'}: ${label} · $${reward.toFixed(4)}`);
-  const targetUrl = resolveTargetUrl(task);
+  let targetUrl = resolveTargetUrl(task);
 
   const cleanup = async (opts = {}) => {
     if (opts.cancel) {
@@ -3911,8 +3996,8 @@ async function processTask(task, row, resumed, id) {
       await cancelTaskApi(orderId);
       releaseRetryPending(orderId);
       releaseFailedOrderAfterAbort(orderId, reason);
-      // Butuh login/captcha manual bukan salah task; jangan skip task selamanya.
-      if (!/butuh login|butuh manual|captcha|verifikasi manual/i.test(reason)) {
+      // Butuh login/captcha manual bukan salah task; yt_before ditutup tanpa penalti; jangan skip selamanya.
+      if (!/butuh login|butuh manual|captcha|verifikasi manual|tanpa penalti/i.test(reason)) {
         if (row && row.id) recordTrapSkip(row.id, reason);
         recordTargetTrap(platform, action, targetUrl || (task && task.target) || '', reason);
       }
@@ -3930,6 +4015,28 @@ async function processTask(task, row, resumed, id) {
     }
     await cleanup({ cancel: true, reason: 'aksi belum didukung' });
     return;
+  }
+
+  // Tugas YouTube dengan metadata tonton (row.yt / start.watch): panggil watch-open dulu
+  // (timer tonton server mulai), pakai URL video dari watch, baru buka tab target.
+  let ytWatch = (platform === 'youtube' && task.yt && typeof task.yt === 'object') ? task.yt : null;
+  if (ytWatch) {
+    if (!ytWatch.opened_at || !ytWatch.video_id) {
+      const wo = await prYtWatchOpen(orderId, task);
+      if (wo.ok) {
+        ytWatch = wo.watch;
+      } else {
+        const wr = wo.r || {};
+        if (wr.status === 401 || wr.code === 'NO_SESSION' || wr.htmlResponse) {
+          await handleSessionExpired();
+          await cleanup({ cancel: false });
+          return;
+        }
+        log(`watch-open ${label} gagal (${wr.code || wr.status || 'error'}) — lanjut dengan data tonton yang ada.`, 'warn');
+      }
+    }
+    const watchUrl = prYtWatchUrl(task, ytWatch);
+    if (watchUrl) targetUrl = watchUrl;
   }
 
   if (!targetUrl) {
@@ -4042,11 +4149,43 @@ async function processTask(task, row, resumed, id) {
     const params = {
       platform, action, kind: hk, target: task.target || '', url: targetUrl,
       comment: task.comment || '', account: accountUsername,
-      waitSeconds: task.waitSeconds || 0, apiCheck: !!task.apiCheck,
+      waitSeconds: ytWatch ? 0 : (task.waitSeconds || 0), apiCheck: !!task.apiCheck,
       taskId: orderId,
     };
-    let actionRes = await callWithTimeout(() => sendAction(tab.id, params), 240000, { status: 'failed', detail: 'timeout aksi target' });
-    if (platform === 'tiktok' && actionRes?.status === 'failed' && /error page/i.test(actionRes.detail || '') && alive(id)) {
+    let ytWatchRes = null;
+    if (ytWatch) {
+      const remainSec = prYtWatchRemainingSec(ytWatch);
+      const needSec = prYtWatchSec(ytWatch);
+      STATE.phase = 'waiting_follow';
+      if (STATE.currentTask) STATE.currentTask.stage = 'watching';
+      broadcastState();
+      log(`Menonton video YouTube ${remainSec > 0 ? `±${remainSec} dtk` : '(durasi sudah terpenuhi)'} untuk ${label} (syarat ${needSec} dtk)...`);
+      if (remainSec > 0) {
+        ytWatchRes = await callWithTimeout(
+          () => sendAction(tab.id, prYtWatchParams(targetUrl, remainSec, orderId, task)),
+          Math.max(240000, (remainSec + 90) * 1000),
+          { status: 'failed', detail: 'timeout menonton video YouTube' }
+        );
+      } else {
+        ytWatchRes = { status: 'ok', detail: 'durasi tonton sudah terpenuhi' };
+      }
+      if (isAborted()) { await cleanup({ cancel: false }); return; }
+      log(`Tonton video YouTube: ${ytWatchRes.status}${ytWatchRes.detail ? ' · ' + ytWatchRes.detail : ''}`, (ytWatchRes.status === 'ok' || ytWatchRes.status === 'already') ? 'info' : 'warn');
+    }
+    let actionRes;
+    if (ytWatch) {
+      if (!['ok', 'already'].includes(ytWatchRes?.status || '') || ['view', 'play'].includes(hk)) {
+        actionRes = ytWatchRes || { status: 'failed', detail: 'menonton video gagal' };
+      } else {
+        STATE.phase = 'waiting_follow';
+        if (STATE.currentTask) STATE.currentTask.stage = 'acting';
+        broadcastState();
+        actionRes = await callWithTimeout(() => sendAction(tab.id, params), 240000, { status: 'failed', detail: 'timeout aksi target' });
+      }
+    } else {
+      actionRes = await callWithTimeout(() => sendAction(tab.id, params), 240000, { status: 'failed', detail: 'timeout aksi target' });
+    }
+    if (!ytWatch && platform === 'tiktok' && actionRes?.status === 'failed' && /error page/i.test(actionRes.detail || '') && alive(id)) {
       log('Halaman TikTok error page saat menjalankan aksi; membuka ulang lewat SPA...', 'warn');
       const recovered = await openTikTokViaSpa(tab.id, targetUrl);
       if (recovered && alive(id)) {
@@ -4218,6 +4357,12 @@ async function processTask(task, row, resumed, id) {
         await refreshMyTasks(2000);
         return;
       }
+      if (result.kind === 'close_no_penalty') {
+        STATE.skippedCount++;
+        log(`Task ${label} ditutup tanpa penalti: ${result.reason || 'sudah subscribe sebelum task'}.`, 'warn');
+        await cleanup({ cancel: true, reason: 'tanpa penalti: ' + (result.reason || 'sudah subscribe sebelum task') });
+        return;
+      }
       // auto-check gagal
       STATE.errorCount++;
       STATE.lastError = `Verifikasi ${label} tidak berhasil: ${result.reason || 'tidak diketahui'}`;
@@ -4328,12 +4473,43 @@ const API_CHECK_MSG = {
   comment_not_found: 'komentar belum terdeteksi',
   comment_rejected: 'komentar ditolak/tidak ditemukan',
   queued: 'masuk antrean review',
+  yt_not_found: 'langganan YouTube belum terdeteksi',
+  yt_gone: 'channel/langganan YouTube tidak ditemukan',
+  yt_before: 'sudah subscribe sebelum task (ditutup tanpa penalti)',
+  yt_hidden: 'daftar langganan YouTube disembunyikan',
 };
+
+async function prYtWatchMore(task, id, watch) {
+  task.yt = Object.assign({}, task.yt || {}, watch || {});
+  const url = prYtWatchUrl(task, task.yt) || resolveTargetUrl(task);
+  const remainSec = prYtWatchRemainingSec(task.yt);
+  if (!url || remainSec <= 0) return;
+  log(`Verifikasi meminta waktu tonton tambahan: menonton video YouTube ${remainSec} dtk...`, 'info');
+  let tabId = null;
+  try {
+    const tab = await chrome.tabs.create({ url, active: true });
+    tabId = tab.id; STATE.targetTabId = tabId;
+    await waitForTabLoad(tabId, 28000);
+    if (!alive(id)) return;
+    await sleep(randDelay(1500, 2800));
+    if (!alive(id)) return;
+    await callWithTimeout(
+      () => sendAction(tabId, prYtWatchParams(url, remainSec, String(task.id), task)),
+      Math.max(240000, (remainSec + 90) * 1000),
+      { status: 'failed', detail: 'timeout menonton tambahan' }
+    );
+  } catch {}
+  finally {
+    try { if (tabId != null) await chrome.tabs.remove(tabId); } catch {}
+    if (STATE.targetTabId === tabId) STATE.targetTabId = null;
+  }
+}
 
 async function runAutoCheckLoop(task, id) {
   const key = `${task.platform}:${task.action}`;
-  const maxChecks = 6;
-  const deadline = now() + 4 * 60 * 1000;
+  const ytTask = task.platform === 'youtube' && !!task.yt && typeof task.yt === 'object';
+  const maxChecks = ytTask ? 10 : 6;
+  const deadline = now() + (ytTask ? 12 : 4) * 60 * 1000;
   let lastReason = '';
   let lastCode = '';
   for (let i = 0; i < maxChecks; i++) {
@@ -4357,6 +4533,19 @@ async function runAutoCheckLoop(task, id) {
       lastReason = API_CHECK_MSG[code] || code || 'belum terkonfirmasi';
       const waitSec = Number(d.wait) || Number(d.wait_sec) || 0;
       log(`Verifikasi otomatis ${platformName(task.platform)} ${task.action}: ${lastReason}${waitSec ? ` (tunggu ${waitSec} detik)` : ''}`, 'warn');
+      if (code === 'too_fast' && d.watch && ytTask) {
+        if (i >= maxChecks - 1) break;
+        await prYtWatchMore(task, id, d.watch);
+        if (!alive(id)) return { status: 'aborted' };
+        lastReason = 'waktu tonton YouTube belum cukup, sudah ditonton ulang';
+        continue;
+      }
+      if (code === 'yt_before') {
+        return { status: 'failed', reason: 'sudah subscribe sebelum task — task ditutup tanpa penalti', kind: 'close_no_penalty' };
+      }
+      if (code === 'yt_hidden') {
+        return { status: 'failed', reason: 'langganan YouTube disembunyikan — buka youtube.com/account_privacy → Subscriptions → matikan opsi privat', kind: 'platform_issue', blockPlatformMs: 30 * 60 * 1000 };
+      }
       if (['private', 'comment_rejected', 'attempts_exhausted', 'unlinked'].includes(code)) {
         let blockMs = 0, pauseKey = null;
         let kind = 'failed';
@@ -4373,7 +4562,7 @@ async function runAutoCheckLoop(task, id) {
         return { status: 'failed', reason: lastReason, kind: 'platform_issue', pauseKey: key, blockPlatformMs: waitMs };
       }
       if (i === maxChecks - 1) break;
-      const defaultWait = (code === 'not_found' || code === 'comment_not_found' || code === 'rechecking') ? 30 : 15;
+      const defaultWait = (code === 'not_found' || code === 'comment_not_found' || code === 'rechecking' || code === 'yt_not_found' || code === 'yt_gone') ? 30 : 15;
       const waitMs = Math.max(3000, Math.min(95000, (waitSec || defaultWait) * 1000 + 500));
       if (now() + waitMs > deadline) { lastReason = 'batas waktu verifikasi habis'; break; }
       await sleepAlive(waitMs, id, 'Menunggu verifikasi otomatis');
@@ -6378,6 +6567,7 @@ const FOXI_CUSTOM_ACTIONS = {
   FOLLOW: 'follow', SUBSCRIBE: 'subscribe', JOIN: 'join', JOIN_GROUP: 'join', JOIN_CHANNEL: 'join', JOIN_SUBREDDIT: 'join',
   LIKE: 'like', UPVOTE: 'vote', REACT: 'react', VOTE: 'vote', COMMENT: 'comment', SHARE: 'share', REPOST: 'repost',
   RETWEET: 'retweet', FAVORITE: 'favorite', SAVE: 'save', STAR: 'star', FORK: 'fork', VIEW: 'view', VISIT: 'view', PLAY: 'view',
+  WATCH: 'view', KEYWORD_SEARCH: 'keyword_search', SEARCH: 'keyword_search',
 };
 // Komentar Reddit: 2 kalimat, natural/personal, tanpa link & tanpa promosi — sesuai panduan
 // warm-up Reddit FoxiGrow (hindari komentar pendek/AI-sounding & copy-paste berulang).
@@ -6907,6 +7097,11 @@ function foxiNetOfQuest(q) {
   if (FOXI_QUEST_TYPES[t]) return FOXI_QUEST_TYPES[t].platform;
   const p = String((q && q.platform) || '').toLowerCase();
   if (p === 'x') return 'twitter';
+  if (/^youtube/.test(p)) return 'youtube';
+  if (/^twitter/.test(p)) return 'twitter';
+  if (/^tiktok/.test(p)) return 'tiktok';
+  if (/^instagram/.test(p)) return 'instagram';
+  if (/^reddit/.test(p)) return 'reddit';
   return p || 'other';
 }
 
@@ -7497,6 +7692,153 @@ function foxiResolveTarget(net, action, rawUrl) {
   try { return resolveTargetUrl(task); } catch { return normalizeHttpUrl(rawUrl) || ''; }
 }
 
+// ── FoxiGrow KEYWORD_SEARCH (cari & tonton video YouTube + like + share) ─────
+function foxiExtractSearchQuery(assigned, quest, claimData) {
+  const rawCandidates = [];
+  const add = (value, keyHint = '') => {
+    if (value == null) return;
+    if (typeof value === 'string') {
+      const s = value.trim();
+      if (!s) return;
+      if (/^[\[{]/.test(s)) { try { add(JSON.parse(s), keyHint); return; } catch {} }
+      rawCandidates.push({ s, keyHint });
+      return;
+    }
+    if (typeof value === 'number') { rawCandidates.push({ s: String(value), keyHint }); return; }
+    if (Array.isArray(value)) { for (const x of value) add(x, keyHint); return; }
+    if (typeof value === 'object') {
+      for (const [k, v] of Object.entries(value)) add(v, k);
+    }
+  };
+  add(assigned, 'assigned');
+  if (claimData && typeof claimData === 'object') {
+    for (const k of ['searchQuery', 'search_query', 'query', 'keyword', 'keywords', 'searchKeyword', 'videoTitle', 'video_title', 'title', 'content', 'text', 'assignedContent', 'targetUrl', 'url', 'videoUrl', 'link']) add(claimData[k], k);
+    if (Array.isArray(claimData.subTaskTargets)) for (const st of claimData.subTaskTargets) { if (st && st.targetUrl) rawCandidates.push({ s: String(st.targetUrl), keyHint: 'subTaskTargetUrl' }); }
+  }
+  if (!rawCandidates.length) {
+    add(quest && quest.description, 'description');
+    add(quest && quest.targetUrl, 'targetUrl');
+  }
+  const score = (c) => {
+    let s = 2;
+    if (/keyword|query|search|title|video/i.test(c.keyHint || '')) s = 0;
+    else if (/content|text|assigned/i.test(c.keyHint || '')) s = 1;
+    if (/youtube\.com|youtu\.be/i.test(c.s)) s -= 1;
+    return s;
+  };
+  rawCandidates.sort((a, b) => score(a) - score(b));
+  for (const c of rawCandidates) {
+    let s = String(c.s || '').replace(/\s+/g, ' ').trim();
+    if (!s) continue;
+    if (/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(s)) return { query: '', url: s };
+    if (/^https?:\/\//i.test(s)) continue;
+    s = s.replace(/^[\[{]\s*|\s*[\]}]$/g, '').trim();
+    const quoted = /["“”'`]([^"“”'`]{2,90})["“”'`]/.exec(s);
+    if (quoted) s = quoted[1].trim();
+    if (s.length > 90) {
+      const parts = s.split(/\s[-–—|]\s|[:\n]/).map(x => x.trim()).filter(Boolean);
+      if (parts[0] && parts[0].length <= 90) s = parts[0]; else continue;
+    }
+    if (s.length < 2) continue;
+    if (/^(search|watch|open|go to|find|like|share|subscribe|cari|tonton|buka)\b/i.test(s) && s.split(/\s+/).length > 5) continue;
+    if (/^(keyword|query|search|title|content|text|url|none|null)$/i.test(s)) continue;
+    return { query: s.replace(/^["'“”`]+|["'“”`]+$/g, '').trim(), url: '' };
+  }
+  return null;
+}
+
+function foxiFindYoutubeResultInPage(args) {
+  const params = (Array.isArray(args) ? args[0] : args) || {};
+  const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const q = norm(params.query);
+  const words = q.split(/\s+/).filter(w => w.length > 2);
+  const links = Array.from(document.querySelectorAll('a#video-title, a#video-title-link, ytd-video-renderer a#video-title-link, ytd-video-renderer a#video-title, ytd-rich-item-renderer a#video-title-link, a.yt-simple-endpoint[href*="/watch?v="], a[href*="/shorts/"]'));
+  const seen = new Set();
+  const out = [];
+  for (const a of links) {
+    const href = a.href || a.getAttribute('href') || '';
+    if (!/\/watch\?v=|\/shorts\//.test(href)) continue;
+    let u; try { u = new URL(href, location.origin); } catch { continue; }
+    const key = u.searchParams.get('v') || u.pathname;
+    if (!key || seen.has(key)) continue;
+    seen.add(key);
+    const title = norm(a.getAttribute('title') || a.textContent || (a.closest('ytd-video-renderer, ytd-rich-item-renderer') || {}).innerText || '');
+    if (!title) continue;
+    const matchAll = q && words.length > 0 && words.every(w => title.includes(w));
+    const score = (q && title.includes(q)) ? 0 : (matchAll ? 1 : 2);
+    out.push({ url: u.toString(), title: title.slice(0, 160), score });
+  }
+  out.sort((a, b) => a.score - b.score);
+  return out.slice(0, 5);
+}
+
+async function foxiRunKeywordSearch(quest, meta, parsed, opts) {
+  const { jobId, orderKey, waitSec } = opts;
+  let videoUrl = '';
+  if (parsed.url) {
+    videoUrl = /^https?:\/\//i.test(parsed.url) ? parsed.url : (normalizeHttpUrl(parsed.url) || '');
+  }
+  if (!videoUrl) {
+    const query = String(parsed.query || '').trim();
+    if (!query) return { ok: false, detail: 'kata kunci pencarian kosong' };
+    const searchUrl = 'https://www.youtube.com/results?search_query=' + encodeURIComponent(query);
+    foxiLog(`Keyword search YouTube: "${query}"`);
+    await closeTargetTab();
+    let tab = null;
+    try {
+      tab = await chrome.tabs.create({ url: searchUrl, active: true });
+      STATE.targetTabId = tab.id;
+      targetNavStatus.delete(tab.id);
+    } catch (e) {
+      return { ok: false, detail: 'gagal buka YouTube: ' + e.message };
+    }
+    await waitForTabLoad(tab.id, 28000);
+    await sleep(randDelay(2500, 4200));
+    if (!alive(jobId)) return { ok: false, aborted: true };
+    if (await isTabErrorPage(tab.id)) { await closeTargetTab(); return { ok: false, detail: 'halaman pencarian YouTube gagal dimuat' }; }
+    let results = await runInTab(tab.id, foxiFindYoutubeResultInPage, [{ query }]);
+    if (!Array.isArray(results)) results = [];
+    if (!results.length) {
+      results = await runInTab(tab.id, () => {
+        const out = [];
+        for (const a of document.querySelectorAll('a[href*="/watch?v="]')) {
+          const href = a.href || '';
+          if (!href || out.some(x => x.url === href)) continue;
+          out.push({ url: href, title: (a.textContent || '').trim().slice(0, 120), score: 2 });
+          if (out.length >= 5) break;
+        }
+        return out;
+      }, []);
+      if (!Array.isArray(results)) results = [];
+    }
+    if (!results.length) {
+      foxiLog(`Hasil pencarian YouTube untuk "${query}" tidak ditemukan.`, 'warn');
+      await closeTargetTab();
+      return { ok: false, detail: 'video YouTube tidak ditemukan' };
+    }
+    videoUrl = results[0].url;
+    foxiLog(`Video YouTube ditemukan: ${results[0].title || videoUrl}`);
+    await closeTargetTab();
+    await sleep(randDelay(700, 1500));
+  }
+  if (!alive(jobId)) return { ok: false, aborted: true };
+  foxiLog(`Menonton video YouTube ${waitSec} dtk: ${videoUrl}`);
+  const viewRes = await foxiRunDomAction(videoUrl, 'youtube', 'view', '', orderKey, jobId, waitSec);
+  if (!alive(jobId)) return { ok: false, aborted: true };
+  foxiLog(`Tonton video YouTube: ${viewRes.status}${viewRes.detail ? ' · ' + viewRes.detail : ''}`, (viewRes.status === 'ok' || viewRes.status === 'already') ? 'info' : 'warn');
+  if (!['ok', 'already'].includes(viewRes.status)) return { ok: false, detail: viewRes.detail || viewRes.status };
+  const tabId = viewRes.tabId || STATE.targetTabId;
+  if (!tabId) return { ok: false, detail: 'tab video YouTube tidak ditemukan' };
+  for (const act of ['like', 'share']) {
+    if (!alive(jobId)) return { ok: false, aborted: true };
+    const params = { platform: 'youtube', action: act, kind: act, target: '', url: videoUrl, comment: '', account: '', waitSeconds: 0, apiCheck: false, taskId: orderKey };
+    const rr = await callWithTimeout(() => sendAction(tabId, params), 90000, { status: 'failed', detail: 'timeout ' + act });
+    foxiLog(`Aksi YouTube ${act}: ${rr.status}${rr.detail ? ' · ' + rr.detail : ''}`, ['ok', 'already', 'unconfirmed'].includes(rr.status) ? 'info' : 'warn');
+    await sleep(randDelay(900, 1800));
+  }
+  return { ok: true, videoUrl };
+}
+
 async function foxiRunDomAction(rawUrl, net, action, comment, orderKey, jobId, waitSeconds = 0) {
   const url = foxiResolveTarget(net, action, rawUrl);
   if (!url) return { status: 'skipped', detail: 'link target kosong', url: '' };
@@ -7538,7 +7880,8 @@ async function foxiRunDomAction(rawUrl, net, action, comment, orderKey, jobId, w
     platform: net, action, kind: handlerKind(action), target: '', url,
     comment: comment || '', account: '', waitSeconds: Number(waitSeconds) || 0, apiCheck: false, taskId: orderKey,
   };
-  let actionRes = await callWithTimeout(() => sendAction(tab.id, params), 240000, { status: 'failed', detail: 'timeout aksi target' });
+  const actionTimeoutMs = Math.max(240000, (Number(waitSeconds) || 0) * 1000 + 90000);
+  let actionRes = await callWithTimeout(() => sendAction(tab.id, params), actionTimeoutMs, { status: 'failed', detail: 'timeout aksi target' });
   // Dukung aksi multi-langkah (mis. GitHub star dari link profil → buka repo dulu).
   let navHops = 0;
   while (alive(jobId) && actionRes && actionRes.status === 'navigate' && actionRes.navigateUrl && navHops < 2) {
@@ -7552,7 +7895,7 @@ async function foxiRunDomAction(rawUrl, net, action, comment, orderKey, jobId, w
     if (!alive(jobId)) return { status: 'aborted', detail: 'dihentikan', url };
     if (await isTabErrorPage(tab.id)) break;
     await sleep(randDelay(1500, 2600));
-    actionRes = await callWithTimeout(() => sendAction(tab.id, params), 240000, { status: 'failed', detail: 'timeout aksi target' });
+    actionRes = await callWithTimeout(() => sendAction(tab.id, params), actionTimeoutMs, { status: 'failed', detail: 'timeout aksi target' });
   }
   return Object.assign({ status: 'failed', detail: '' }, actionRes || {}, { url, tabId: tab.id });
 }
@@ -7844,7 +8187,8 @@ async function foxiRunMultiStep(quest, meta, opts) {
     if (stepTarget) {
       STATE.phase = 'foxi_act'; broadcastState();
       const commentText = stepAction === 'comment' ? foxiCommentText(assigned, quest, meta.net) : '';
-      const domRes = await foxiRunDomAction(stepTarget, meta.net, stepAction, commentText, orderKey, jobId, stepAction === 'view' ? 4 : 0);
+      const stepWaitSec = (stepAction === 'view' || stepAction === 'play') ? parseDurationSeconds(`${meta.label || ''} ${step.label || ''} ${step.desc || ''}`, 4) : 0;
+      const domRes = await foxiRunDomAction(stepTarget, meta.net, stepAction, commentText, orderKey, jobId, stepWaitSec);
       actionUrl = domRes.url || stepTarget;
       foxiLog(`Aksi step ${step.i + 1} ${platformName(meta.net)} ${stepAction}: ${domRes.status}${domRes.detail ? ' · ' + domRes.detail : ''}`, (domRes.status === 'ok' || domRes.status === 'already') ? 'info' : 'warn');
       if (domRes.status === 'needs_login') { lastRes = { kind: 'bind', message: domRes.detail || '', data: { platform: meta.net } }; break; }
@@ -7978,7 +8322,9 @@ async function foxiProcessQuest(quest, id, opts = {}) {
     if (!claim.ok && dailyCaptcha) { await cleanup(); return; }
     if (!claim.ok) { await foxiHandleClaimFailure(quest, meta, claim, id); await cleanup(); return; }
     const cd = claim.data || {};
-    const slotEnd = foxiTsMs(cd.slotExpiresAt) || (Number(cd.slotTtlSeconds) > 0 ? now() + Number(cd.slotTtlSeconds) * 1000 : now() + (meta.isMulti ? 15 * 60000 : 5 * 60000));
+    const estWatchSec = parseDurationSeconds(`${meta.label || ''} ${quest.description || ''}`, 0);
+    const defaultSlotMs = meta.isMulti ? 15 * 60000 : Math.max(5 * 60000, (estWatchSec + 120) * 1000);
+    const slotEnd = foxiTsMs(cd.slotExpiresAt) || (Number(cd.slotTtlSeconds) > 0 ? now() + Number(cd.slotTtlSeconds) * 1000 : now() + defaultSlotMs);
     if (meta.isMulti) {
       const mres = await foxiRunMultiStep(quest, meta, { jobId: id, orderKey, slotEnd, claimedTarget: String(cd.targetUrl || quest.targetUrl || '').trim(), assigned: cd.assignedContent || quest.assignedContent || null, onActionDone: markActionDone });
       if (!isAborted()) await foxiFinalizeQuest(quest, meta, bucket, orderKey, mres || { kind: 'failed' }, id);
@@ -7991,6 +8337,50 @@ async function foxiProcessQuest(quest, id, opts = {}) {
     const assigned = cd.assignedContent || quest.assignedContent || null;
     const subTaskTargets = Array.isArray(cd.subTaskTargets) ? cd.subTaskTargets : [];
     const claimedTarget = String(cd.targetUrl || quest.targetUrl || '').trim();
+    if (meta.action === 'keyword_search') {
+      const parsed = foxiExtractSearchQuery(assigned, quest, cd);
+      if (!parsed || (!parsed.query && !parsed.url)) {
+        foxiLog(`Quest "${meta.label}" (KEYWORD_SEARCH) tidak memberi kata kunci/link video — dilepas.`, 'warn');
+        await foxiAbandon(quest.id);
+        recordTrapSkip(orderKey, 'keyword search tanpa kata kunci');
+        ensureFoxiStats(); STATE.foxiStats.skippedCount++;
+        return;
+      }
+      const searchWaitSec = parseDurationSeconds(`${meta.label} ${quest.description || ''}`, 180);
+      STATE.phase = 'foxi_act';
+      if (STATE.currentTask) STATE.currentTask.stage = 'acting';
+      broadcastState();
+      const ks = await foxiRunKeywordSearch(quest, meta, parsed, { jobId: id, orderKey, waitSec: searchWaitSec });
+      if (isAborted()) return;
+      if (!ks || !ks.ok) {
+        const why = (ks && ks.detail) || 'gagal keyword search';
+        foxiLog(`Quest "${meta.label}" gagal dijalankan: ${why} — slot dilepas.`, 'warn');
+        ensureFoxiStats(); STATE.foxiStats.errorCount++; setFoxiError(`FoxiGrow ${meta.label}: ${why}`);
+        await foxiAbandon(quest.id);
+        const rs = foxiRetryMark(quest.id, 'keyword search gagal: ' + why);
+        foxiLog(`Quest "${meta.label}" akan dicoba ulang otomatis dalam ±${Math.max(1, Math.ceil((rs.nextAt - now()) / 60000))} mnt (percobaan ${rs.attempts}/${RETRY_MAX_ATTEMPTS}).`, 'info');
+        return;
+      }
+      recordActionSuccess(meta.net, 'keyword_search');
+      markActionDone(ks.videoUrl || '');
+      const kwWaitMs = verifyAt - now();
+      if (kwWaitMs > 1500) {
+        foxiLog(`Menunggu timer verify ${Math.ceil(kwWaitMs / 1000)} dtk untuk "${meta.label}"...`);
+        await sleepAlive(Math.min(kwWaitMs, Math.max(0, slotEnd - now() - 6000)), id, 'Menunggu timer verify FoxiGrow');
+      }
+      if (isAborted()) return;
+      if (now() >= slotEnd - 3000) {
+        foxiLog(`Slot quest "${meta.label}" habis sebelum verify.`, 'warn');
+        ensureFoxiStats(); STATE.foxiStats.skippedCount++;
+        await foxiAbandon(quest.id);
+        const rs = foxiRetryMark(quest.id, 'slot habis sebelum verify');
+        foxiLog(`Quest "${meta.label}" akan dicoba ulang otomatis dalam ±${Math.max(1, Math.ceil((rs.nextAt - now()) / 60000))} mnt (percobaan ${rs.attempts}/${RETRY_MAX_ATTEMPTS}).`, 'info');
+        return;
+      }
+      const kwSubmit = await foxiSubmitLoop(quest, meta, { jobId: id, orderKey, slotExpiresAt: slotEnd, targetUrl: ks.videoUrl || claimedTarget, proofBase: foxiBuildProofObj(meta, {}) });
+      if (!isAborted()) await foxiFinalizeQuest(quest, meta, bucket, orderKey, kwSubmit, id);
+      return;
+    }
     const targets = [];
     if (meta.type === 'CUSTOM_TASK' && Array.isArray(quest.subTasks) && quest.subTasks.length > 0) {
       for (const st of quest.subTasks) {
@@ -8025,6 +8415,7 @@ async function foxiProcessQuest(quest, id, opts = {}) {
       targets.length = 0; targets.push(...freshTargets);
     }
     const commentText = targets.some(t => t.action === 'comment') ? foxiCommentText(assigned, quest, meta.net) : '';
+    const watchHint = `${meta.label} ${quest.description || ''}`;
     let lastTargetUrl = targets[targets.length - 1].url;
     let actionFail = null;
     let didAction = false;
@@ -8036,7 +8427,9 @@ async function foxiProcessQuest(quest, id, opts = {}) {
       broadcastState();
       foxiLog(`Mengerjakan target ${platformName(meta.net)} (${tg.action}) -> ${tg.url}`);
       if (tg.action === 'comment' && commentText) foxiLog(`Komentar positif (${commentWordCount(commentText)} kata): "${commentText}"`);
-      const res = await foxiRunDomAction(tg.url, meta.net, tg.action, commentText, orderKey, id);
+      const actWait = (tg.action === 'view' || tg.action === 'play') ? parseDurationSeconds(`${watchHint} ${tg.label || ''}`, 8) : 0;
+      if (actWait > 0) foxiLog(`Menonton ${platformName(meta.net)} ${actWait} dtk sebelum verifikasi...`);
+      const res = await foxiRunDomAction(tg.url, meta.net, tg.action, commentText, orderKey, id, actWait);
       lastTargetUrl = res.url || tg.url;
       foxiLog(`Aksi ${platformName(meta.net)} ${tg.action}: ${res.status}${res.detail ? ' · ' + res.detail : ''}`, (res.status === 'ok' || res.status === 'already') ? 'info' : 'warn');
       if (res.status === 'ok' || res.status === 'already') {
@@ -8332,13 +8725,14 @@ function turboParseActiveFromScan(scan) {
   const rewardEur = rm ? parseEuroNumber(rm[1]) : 0;
   const accM = panel.match(/FROM ACCOUNT\s*@?([^\s]+)/i) || panel.match(/follow it from\s*@([^\s.]+)/i);
   const account = accM ? accM[1].replace(/[.,;]+$/, '') : '';
-  const proofMode = act.hasCheck ? 'check' : (act.hasSubmit || act.hasFileInput ? 'submit' : (act.hasProofLinkInput ? 'submit' : 'unknown'));
+  const autoVerifyHint = /auto(matic(ally)?)?[- ]?(check|verify)|verification|sedang (?:di)?periksa|in review|menunggu (?:verifikasi|review)|we check/i.test(panel);
+  const proofMode = act.hasCheck ? 'check' : (act.hasSubmit || act.hasFileInput ? 'submit' : (act.hasProofLinkInput ? 'submit' : ((Number(act.timerEnd) || 0) > 0 && autoVerifyHint ? 'timer' : 'unknown')));
   const copyBlocks = Array.isArray(act.copyBlocks) ? act.copyBlocks.filter(t => t && !/^https?:\/\//i.test(t) && !/^(tiktok|facebook|youtube|instagram)\.com/i.test(t)) : [];
   const commentText = action === 'comment' ? turboExtractCommentText(panel, copyBlocks) : '';
   return {
     id: turboActiveTaskId || 'active',
     title, net, action, bucket, rewardEur, account, targetUrl, proofMode,
-    checkMethod: act.hasCheck ? 'checkFollow' : 'submit',
+    checkMethod: act.checkMethod || (act.hasCheck ? 'checkFollow' : 'submit'),
     commentText, copyBlocks,
     timerEnd: Number(act.timerEnd) || 0,
     panelText: panel.slice(0, 1200),
@@ -8535,9 +8929,15 @@ async function turboInPageOp(args = {}) {
     const openM = text.match(/(\d+)\s*open\b/i);
     const gateLikes = !!snap.likesInvite || /Make your liked videos public/i.test(text);
     const noticeM = text.match(/@[^:]{1,40}:\s*we are checking[^.]*\.[^.]*\.[^.]*\./i);
-    const activeButtons = clickables.filter((c) => /^(checkFollow|submit|cancel|report)$/.test(c.click));
-    const hasCheck = activeButtons.some((c) => c.click === 'checkFollow');
-    const hasSubmit = activeButtons.some((c) => c.click === 'submit');
+    const clickName = (c) => String((c && c.click) || '').replace(/\(.*$/, '').trim();
+    const activeButtons = clickables.filter((c) => {
+      const n = clickName(c);
+      return /^(check|verify|confirm|validate)/i.test(n) || /^submit$/i.test(n) || /^(cancel|report)$/i.test(n);
+    });
+    const checkBtn = activeButtons.find((c) => /^(check|verify|confirm|validate)/i.test(clickName(c)));
+    const hasCheck = !!checkBtn;
+    const hasSubmit = activeButtons.some((c) => /^submit$/i.test(clickName(c)));
+    const checkMethod = checkBtn ? clickName(checkBtn) : '';
     const isActive = hasCheck || hasSubmit || /In progress\s*·/.test(text);
     let active = null;
     if (isActive) {
@@ -8556,7 +8956,7 @@ async function turboInPageOp(args = {}) {
         inputs: inputs.filter((i) => i.type === 'file' || /proof/i.test(i.model || '')),
         hasFileInput: inputs.some((i) => i.type === 'file'),
         hasProofLinkInput: inputs.some((i) => /proof/i.test(i.model || '')),
-        hasCheck, hasSubmit, timerEnd, copyBlocks, textTail: text.slice(-1500),
+        hasCheck, hasSubmit, checkMethod, timerEnd, copyBlocks, textTail: text.slice(-1500),
       };
     }
     const pageSize = ofM ? Math.max(1, Number(ofM[2]) - Number(ofM[1]) + 1) : 10;
@@ -8662,7 +9062,7 @@ async function turboInPageOp(args = {}) {
   if (args.op === 'dismissLikes') { try { await wire.call('likesLater'); } catch {} await sleep(450); return scanDesk(); }
   if (args.op === 'goPage') { try { await wire.call('goToPage', args.page); } catch (e) { return { ok: false, error: String(e) }; } await sleep(450); return scanDesk(); }
   if (args.op === 'start') { try { await wire.call('start', args.id); } catch (e) { return { ok: false, error: String(e) }; } await sleep(500); return scanDesk(); }
-  if (args.op === 'check') { try { await wire.call('checkFollow'); } catch (e) { return { ok: false, error: String(e) }; } await sleep(550); return scanDesk(); }
+  if (args.op === 'check') { try { await wire.call(String(args.method || 'checkFollow')); } catch (e) { return { ok: false, error: String(e) }; } await sleep(550); return scanDesk(); }
   if (args.op === 'cancel') { try { await wire.call('cancel'); } catch (e) { return { ok: false, error: String(e) }; } await sleep(450); return scanDesk(); }
   if (args.op === 'report') { try { await wire.call('report'); } catch (e) { return { ok: false, error: String(e) }; } await sleep(450); return scanDesk(); }
   if (args.op === 'submit') {
@@ -9256,7 +9656,17 @@ async function turboProcessTask(info, scan, id) {
     if (STATE.currentTask) { STATE.currentTask.stage = 'acting'; }
     broadcastState();
     turboLog(`Mengerjakan target ${platformName(net)} (${info.action}) -> ${info.targetUrl}`);
-    const actionRes = await foxiRunDomAction(info.targetUrl, net, info.action, info.commentText || '', orderKey, id);
+    let turboWait = 0;
+    if (info.action === 'view' || info.action === 'play') {
+      const wm = /(?:watch|view|tonton|selama|for|during)\b[^.\n]{0,30}?(\d+)\s*(seconds?|secs?|detik|dtk|minutes?|mins?|menit)\b/i.exec(`${info.title || ''} ${info.panelText || ''}`);
+      if (wm) {
+        const mult = /^(m|menit)/i.test(wm[2]) ? 60 : 1;
+        turboWait = Math.max(3, Math.min(600, Number(wm[1]) * mult));
+      } else {
+        turboWait = net === 'youtube' ? 20 : 12;
+      }
+    }
+    const actionRes = await foxiRunDomAction(info.targetUrl, net, info.action, info.commentText || '', orderKey, id, turboWait);
     if (isAborted()) return { ok: false };
     turboLog(`Aksi ${platformName(net)} ${info.action}: ${actionRes.status}${actionRes.detail ? ' · ' + actionRes.detail : ''}`, (actionRes.status === 'ok' || actionRes.status === 'already' || actionRes.status === 'unconfirmed') ? 'info' : 'warn');
     if (actionRes.status === 'ok' || actionRes.status === 'already') {
@@ -9285,7 +9695,7 @@ async function turboProcessTask(info, scan, id) {
         STATE.phase = 'turbo_verify';
         if (STATE.currentTask) { STATE.currentTask.stage = 'verifying'; }
         broadcastState();
-        checkScan = await turboRunOp(turboTabId, 'check');
+        checkScan = await turboRunOp(turboTabId, 'check', { method: info.checkMethod || 'checkFollow' });
         if (!checkScan) { lastAttemptMsg = 'tidak ada respons'; await sleepAlive(3000, id, 'Menunggu cek TurboAbonnes'); continue; }
         if (turboResultLooksSuccess(checkScan)) { success = true; break; }
         lastAttemptMsg = String(checkScan.error || checkScan.notice || (checkScan.textTail || '').slice(-160) || '').trim();
@@ -9342,9 +9752,61 @@ async function turboProcessTask(info, scan, id) {
       }
       ok = true;
       finalScan = submitScan;
+    } else if (info.proofMode === 'timer') {
+      let timerScan = null, success = false, lastAttemptMsg = '';
+      const tEnd = Number(info.timerEnd) || 0;
+      const firstWait = tEnd > now() ? Math.min(6 * 60 * 1000, tEnd - now() + 1500) : 1500;
+      STATE.phase = 'turbo_verify';
+      if (STATE.currentTask) { STATE.currentTask.stage = 'verifying'; }
+      broadcastState();
+      turboLog(`Menunggu timer verifikasi "${info.title || info.action}" ${Math.max(1, Math.ceil(firstWait / 1000))} dtk...`);
+      await sleepAlive(firstWait, id, 'Menunggu timer verifikasi TurboAbonnes');
+      if (isAborted()) return { ok: false };
+      for (let attempt = 1; attempt <= 5 && !isAborted(); attempt++) {
+        timerScan = await turboRunOp(turboTabId, 'scan');
+        if (!timerScan) { lastAttemptMsg = 'tidak ada respons scan'; await sleepAlive(3000, id, 'Menunggu scan TurboAbonnes'); continue; }
+        if (timerScan.active && timerScan.active.hasCheck) {
+          timerScan = await turboRunOp(turboTabId, 'check', { method: timerScan.active.checkMethod || 'checkFollow' });
+        } else if (timerScan.active && timerScan.active.hasSubmit) {
+          let dataUrl = null;
+          for (let cap = 0; cap < 2 && !dataUrl; cap++) {
+            dataUrl = await captureTargetTab(STATE.targetTabId);
+            if (!dataUrl) await sleep(randDelay(1600, 2600));
+          }
+          if (dataUrl) {
+            timerScan = await turboRunOp(turboTabId, 'submit', {
+              screenshotDataUrl: dataUrl,
+              filename: `turbo_${info.id}_${Date.now()}.jpg`,
+              proofLink: '',
+            });
+          }
+        }
+        if (timerScan && turboResultLooksSuccess(timerScan)) { success = true; break; }
+        if (timerScan && !timerScan.active) {
+          const tail = String(timerScan.textTail || '');
+          if (/in review|approved|done|sent|berhasil|menunggu/i.test(tail)) { success = true; break; }
+        }
+        lastAttemptMsg = String((timerScan && (timerScan.error || timerScan.notice)) || (timerScan && timerScan.textTail || '').slice(-160) || '').trim();
+        if (attempt < 5) await sleepAlive(attempt === 1 ? 3000 : 5000, id, 'Menunggu verifikasi timer TurboAbonnes');
+      }
+      if (!success) {
+        STATE.turboStats.errorCount++;
+        STATE.turboStats.skippedCount++;
+        setTurboError(`Verifikasi timer TurboAbonnes "${info.title || info.action}" belum berhasil${lastAttemptMsg ? ': ' + lastAttemptMsg : ''}`);
+        turboLog(STATE.turboLastError, 'warn');
+        const rs = turboRetryMark(info.id, 'verifikasi timer gagal' + (lastAttemptMsg ? ': ' + lastAttemptMsg : ''));
+        turboLog(`Task "${info.title || info.action}" akan dicoba ulang otomatis dalam ±${Math.max(1, Math.ceil((rs.nextAt - now()) / 60000))} mnt (percobaan ${rs.attempts}/${RETRY_MAX_ATTEMPTS}).`, 'info');
+        if (alive(id)) { try { await turboRunOp(turboTabId, 'cancel'); } catch {} }
+        return { ok: false };
+      }
+      ok = true;
+      finalScan = timerScan;
     } else {
+      const diag = scan && scan.active
+        ? ` [tombol: ${(scan.active.buttons || []).map(b => b.click).filter(Boolean).slice(0, 6).join(', ') || '-'}; input: ${(scan.active.inputs || []).map(i => i.type || i.model).filter(Boolean).slice(0, 4).join(', ') || '-'}; timerEnd: ${scan.active.timerEnd || 0}]`
+        : '';
       STATE.turboStats.errorCount++;
-      setTurboError(`TurboAbonnes "${info.title || info.action}": jenis bukti tidak dikenali — dilewati.`);
+      setTurboError(`TurboAbonnes "${info.title || info.action}": jenis bukti tidak dikenali — dilewati.${diag}`);
       turboLog(STATE.turboLastError, 'warn');
       const rs = turboRetryMark(info.id, 'proof tidak dikenal');
       if (alive(id)) { try { await turboRunOp(turboTabId, 'cancel'); } catch {} }

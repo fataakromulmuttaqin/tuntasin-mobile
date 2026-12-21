@@ -2,7 +2,7 @@
 
 Ekstensi Chrome/Chromium (Manifest V3) untuk mengerjakan task PR.Social secara otomatis di banyak jaringan: Instagram, TikTok, YouTube, Telegram, GitHub, X/Twitter, dan jaringan lain via handler generik.
 
-Versi saat ini: **v2.43.1**
+Versi saat ini: **v2.44.0**
 
 ## Fitur utama
 
@@ -58,7 +58,7 @@ Versi saat ini: **v2.43.1**
 
 ## Riwayat update sejak v2.7.0
 
-Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.43.1**:
+Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.44.0**:
 
 ### v2.8.0 — v2.8.1: Retry semua tugas gagal
 - Bot menyinkronkan seluruh riwayat tugas berstatus `rejected` dari PR.Social (semua halaman `/api/cabinet/my-tasks/list?src=site&st=rejected`) dan mencoba ulang langsung seperti tombol **Coba lagi** (`POST /api/tasks/{order_id}/start`).
@@ -242,6 +242,14 @@ Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai
 - **Dialog native** (`alert`/`confirm`/`prompt`) di tab target dinetralkan lewat injeksi MAIN world sebelum aksi (`confirm → true`, `prompt → nilai default`) agar halaman tidak macet menunggu dialog.
 - **Deteksi pembatasan tidak terlalu sensitif**: pola luas `something went wrong...try/reload`, `try reloading`, `silakan coba lagi`, `muat ulang` dihapus dari `RESTRICTION_PATTERNS`/`detectRestrictionInPage`; error sementara kini ditangani sebagai popup retry, bukan jeda platform 60 menit.
 - **Diuji real-DOM di browser (18 skenario lulus)**: cookie reject/accept, open-in-app, notifikasi, error sementara retry, konfirmasi join Telegram, age gate 18+, onboarding rules + checkbox Discord, login popup tidak disentuh, banner global, share dialog aman dari watcher, pra-aksi → follow sukses, popup notifikasi di tengah aksi → follow tetap sukses, login popup → `needs_login`, error popup → retry sukses, Telegram `tgJoin` dengan popup konfirmasi → sukses.
+
+### v2.44.0: Dukungan task menonton/iklan (view) di 3 platform
+- **PR.Social — tonton YouTube**: mengikuti alur resmi situs: `POST /api/tasks/{id}/watch-open` → buka video & tonton `watch_sec` (`ytView` memutar video, batas tunggu dinaikkan s/d 900 dtk, timeout aksi dinamis) → aksi utama (`subscribe`/`like`/dll.) di halaman video yang sama → `api-check`. Bila verifikasi membalas `too_fast` + `watch`, bot menonton ulang sisa waktu lalu cek lagi; kode `yt_before` ditutup tanpa penalti, `yt_hidden` menjeda YouTube 30 mnt dengan panduan setelan, `yt_not_found`/`yt_gone` dicek ulang berkala; batas cek & tenggat diperpanjang untuk task tonton.
+- **PR.Social — Tayangan iklan**: aksi `ads_view`, `bot_ads_view`, `search_ads_view` kini didukung sebagai view di jaringan yang mendukung view (durasi diambil dari label bila ada, default 12 dtk).
+- **FoxiGrow — durasi VIEW**: durasi tonton dibaca dari judul/deskripsi (mis. `Twitter (X) Live Broadcast View (5 minutes)` = 300 dtk) dan dipakai untuk menunggu sebelum verifikasi; `twView` memutar video X live otomatis, timeout aksi mengikuti durasi; slot default diperpanjang sesuai durasi.
+- **FoxiGrow — `KEYWORD_SEARCH`**: quest "Search for and Watch a YouTube Video by Title + Like + Share on Social Media (3 Minutes)" kini didukung: mengambil kata kunci/URL dari `assignedContent`/claim/subtask, mencari di YouTube, memilih video hasil teratas, menonton 3 menit, Like, Share, lalu kirim screenshot bukti.
+- **TurboAbonnes**: deteksi tombol verifikasi diperluas (semua `check*/verify*/confirm*/validate*` + `checkMethod` dinamis, bukan hanya `checkFollow`), durasi tonton untuk task view dibaca dari instruksi, cabang verifikasi berbasis timer, dan log diagnostik (tombol/input/timer) saat jenis bukti tidak dikenali — memperbaiki task TikTok Like yang mengirim `checkMethod` selain `checkFollow`.
+- **Catatan**: Jelajah/surf (situs pengiklan) belum diotomatiskan — wajib tab di depan dan picture check manual; captcha tidak di-bypass. Sesi TurboAbonnes perlu login ulang manual bila sudah berakhir.
 
 ### v2.43.1: Fix X/Twitter Like — tombol "tidak ditemukan" di UI X terbaru
 - `twLike` kini mencari tombol di **artikel tweet target** sesuai ID status di URL (tidak terkecoh tweet/balasan lain di `main`).
@@ -429,7 +437,7 @@ Repo ini **private**: `https://github.com/fataakromulmuttaqin/tuntasin` (branch 
    - **Dari ekstensi lama:** tombol **Unduh update** di popup juga menghasilkan ZIP `Tuntasin-v<versi>.zip`.
 2. Pastikan folder yang akan dipilih berisi langsung `manifest.json`, `sw.js`, `cs-actions.js`, `popup.html`, folder `icons/`, dan file pendukung lain. Jika hasil ekstrak berlapis (`tuntasin-main/tuntasin-main`), pilih folder paling dalam yang berisi `manifest.json`.
 3. Di browser baru: buka `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`) → aktifkan **Developer mode** → klik **Load unpacked** → pilih folder tadi.
-4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.43.1** tanpa tombol **Errors**.
+4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.44.0** tanpa tombol **Errors**.
 5. Login di browser baru ke `https://pr.social` dan semua akun sosial yang akan dipakai (Instagram, TikTok, YouTube, Telegram Web, GitHub/X, dll), lalu tautkan akun tersebut di PR.Social.
 6. Buka popup Tuntasin → tab **Setelan** → atur jaringan aktif, pagu per platform, dan filter reward → klik **Mulai bot**.
 

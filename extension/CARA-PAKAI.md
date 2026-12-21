@@ -1,4 +1,14 @@
-# Tuntasin v2.43.1 - Panduan Lengkap
+# Tuntasin v2.44.0 - Panduan Lengkap
+
+> **Baru di v2.44.0 - Task menonton/iklan di 3 platform:**
+> - **PR.Social**: alur resmi tonton YouTube (`watch-open` → tonton `watch_sec` → subscribe/like →
+>   api-check, `too_fast`+`watch` = tonton ulang), aksi Tayangan iklan (`ads_view`/`bot_ads_view`/
+>   `search_ads_view`) didukung; timeout & tunggu tonton s/d 15 menit. Jelajah/surf belum (butuh
+>   tab depan + picture check manual, captcha tidak di-bypass).
+> - **FoxiGrow**: durasi VIEW dihormati (Live Broadcast View 5 menit = tonton 300 dtk) & quest
+>   `KEYWORD_SEARCH` (cari + tonton YouTube 3 menit + like + share + screenshot bukti).
+> - **TurboAbonnes**: deteksi tombol cek (`check*/verify*/confirm*`, `checkMethod` dinamis),
+>   tunggu durasi task view, cabang verifikasi timer, log diagnostik bukti tak dikenal.
 
 > **Baru di v2.43.1 - Fix X/Twitter Like "tombol Like X tidak ditemukan":**
 > - Tombol Like dicari di artikel tweet target (sesuai ID status), aria-label Like/Liked/Suka/Menyukai
