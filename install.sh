@@ -10,6 +10,8 @@ EXT_DST_DIR="/opt/tuntasin"
 EXT_DST="${EXT_DST_DIR}/ekstensi-tuntasin"
 REPO_DIR="$(cd "$(dirname "$0")" && pwd)"
 EXT_SRC="${REPO_DIR}/extension"
+PREFIX_DIR="${PREFIX:-/data/data/com.termux/files/usr}"
+ROOTFS="${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
 
 if ! command -v pkg >/dev/null 2>&1; then
   echo "Script ini harus dijalankan di dalam Termux (Android)." >&2
@@ -36,13 +38,40 @@ if ! command -v termux-x11 >/dev/null 2>&1; then
   echo "           lalu jalankan lagi: pkg install x11-repo && pkg install termux-x11-nightly" >&2
 fi
 
+if ! command -v proot-distro >/dev/null 2>&1; then
+  echo "proot-distro belum terpasang, mencoba pkg update + install ulang..."
+  pkg update -y || true
+  pkg install -y proot-distro || true
+fi
+if ! command -v proot-distro >/dev/null 2>&1; then
+  echo "GAGAL: proot-distro tidak terpasang. Coba ganti mirror (termux-change-mirror), lalu:" >&2
+  echo "  rm -rf \$PREFIX/var/lib/apt/lists/* && pkg update -y && pkg install -y proot-distro" >&2
+  exit 1
+fi
+
 echo "==> [3/5] Siapkan proot-distro Debian (sekali saja, download ± 100-200 MB)..."
 if ! proot-distro login "${DISTRO}" -- true >/dev/null 2>&1; then
-  proot-distro install "${DISTRO}"
+  for attempt in 1 2 3; do
+    echo "==> Install rootfs Debian (percobaan ${attempt}/3)..."
+    rm -rf "${ROOTFS}" 2>/dev/null || true
+    rm -rf "${PREFIX_DIR}/var/lib/proot-distro/dlcache"/* 2>/dev/null || true
+    if proot-distro install "${DISTRO}"; then break; fi
+    echo "Percobaan ${attempt} gagal; coba lagi sebentar..." >&2
+    sleep 3
+  done
+fi
+if ! proot-distro login "${DISTRO}" -- true >/dev/null 2>&1 || [ ! -d "${ROOTFS}" ]; then
+  echo "Rootfs proot-distro Debian tidak ditemukan di ${ROOTFS}." >&2
+  echo "Kemungkinan install rootfs gagal (koneksi/mirror/storage). Periksa:" >&2
+  echo "  pkg install -y proot-distro" >&2
+  echo "  proot-distro install ${DISTRO}" >&2
+  echo "  ls -la ${PREFIX_DIR}/var/lib/proot-distro/installed-rootfs" >&2
+  echo "Setelah proot-distro install berhasil, jalankan lagi: bash install.sh" >&2
+  exit 1
 fi
 
 echo "==> [4/5] Install Chromium + Openbox + font di dalam Debian (download ± 400-600 MB)..."
-proot-distro login "${DISTRO}" -- bash -c '
+if ! proot-distro login "${DISTRO}" -- bash -c '
   set -e
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -y
@@ -51,10 +80,13 @@ proot-distro login "${DISTRO}" -- bash -c '
     fonts-dejavu-core fonts-liberation fonts-noto-color-emoji \
     ca-certificates curl
   apt-get clean
-'
+'; then
+  echo "GAGAL: install Chromium/Openbox di dalam Debian tidak selesai (biasanya koneksi/mirror Debian/storage)." >&2
+  echo "Coba jalankan lagi 'bash install.sh' saat koneksi stabil; rootfs Debian tidak dihapus." >&2
+  exit 1
+fi
 
 echo "==> [5/5] Salin ekstensi Tuntasin + launcher ke dalam Debian..."
-ROOTFS="${PREFIX:-/data/data/com.termux/files/usr}/var/lib/proot-distro/installed-rootfs/${DISTRO}"
 if [ ! -d "${ROOTFS}" ]; then
   echo "Rootfs proot-distro tidak ditemukan di ${ROOTFS}" >&2
   exit 1
