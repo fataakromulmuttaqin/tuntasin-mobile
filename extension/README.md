@@ -2,7 +2,7 @@
 
 Ekstensi Chrome/Chromium (Manifest V3) untuk mengerjakan task PR.Social secara otomatis di banyak jaringan: Instagram, TikTok, YouTube, Telegram, GitHub, X/Twitter, dan jaringan lain via handler generik.
 
-Versi saat ini: **v2.42.2**
+Versi saat ini: **v2.43.0**
 
 ## Fitur utama
 
@@ -58,7 +58,7 @@ Versi saat ini: **v2.42.2**
 
 ## Riwayat update sejak v2.7.0
 
-Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.42.2**:
+Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.43.0**:
 
 ### v2.8.0 — v2.8.1: Retry semua tugas gagal
 - Bot menyinkronkan seluruh riwayat tugas berstatus `rejected` dari PR.Social (semua halaman `/api/cabinet/my-tasks/list?src=site&st=rejected`) dan mencoba ulang langsung seperti tombol **Coba lagi** (`POST /api/tasks/{order_id}/start`).
@@ -243,6 +243,10 @@ Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai
 - **Deteksi pembatasan tidak terlalu sensitif**: pola luas `something went wrong...try/reload`, `try reloading`, `silakan coba lagi`, `muat ulang` dihapus dari `RESTRICTION_PATTERNS`/`detectRestrictionInPage`; error sementara kini ditangani sebagai popup retry, bukan jeda platform 60 menit.
 - **Diuji real-DOM di browser (18 skenario lulus)**: cookie reject/accept, open-in-app, notifikasi, error sementara retry, konfirmasi join Telegram, age gate 18+, onboarding rules + checkbox Discord, login popup tidak disentuh, banner global, share dialog aman dari watcher, pra-aksi → follow sukses, popup notifikasi di tengah aksi → follow tetap sukses, login popup → `needs_login`, error popup → retry sukses, Telegram `tgJoin` dengan popup konfirmasi → sukses.
 
+### v2.43.0: `cli.html` — jembatan Tuntasin Mobile CLI
+- Tambah halaman kosong `cli.html` di ekstensi sebagai jembatan CDP untuk CLI versi HP (`tuntasin-mobile`): CLI bisa mengirim `GET_STATE`, `GET_LICENSE`, `ACTIVATE_LICENSE`, `START_BOT`, `STOP_BOT` dari terminal.
+- Versi desktop tidak berubah; halaman ini hanya dipakai CLI mobile.
+
 ### v2.42.2: Repo `tuntasin-mobile` dijadikan publik + panduan lisensi wajib
 - Repo versi HP `https://github.com/fataakromulmuttaqin/tuntasin-mobile` kini **publik** — `git clone` di Termux bisa langsung dijalankan tanpa login/token GitHub.
 - Panduan step-by-step versi HP diperjelas: lisensi **wajib diinput** (License Key `ATLIC1...` di halaman Aktivasi Lisensi saat `start.sh`), tanpa lisensi valid tombol Mulai bot ditolak dan mode headless tidak menjalankan bot.
@@ -418,7 +422,7 @@ Repo ini **private**: `https://github.com/fataakromulmuttaqin/tuntasin` (branch 
    - **Dari ekstensi lama:** tombol **Unduh update** di popup juga menghasilkan ZIP `Tuntasin-v<versi>.zip`.
 2. Pastikan folder yang akan dipilih berisi langsung `manifest.json`, `sw.js`, `cs-actions.js`, `popup.html`, folder `icons/`, dan file pendukung lain. Jika hasil ekstrak berlapis (`tuntasin-main/tuntasin-main`), pilih folder paling dalam yang berisi `manifest.json`.
 3. Di browser baru: buka `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`) → aktifkan **Developer mode** → klik **Load unpacked** → pilih folder tadi.
-4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.42.2** tanpa tombol **Errors**.
+4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.43.0** tanpa tombol **Errors**.
 5. Login di browser baru ke `https://pr.social` dan semua akun sosial yang akan dipakai (Instagram, TikTok, YouTube, Telegram Web, GitHub/X, dll), lalu tautkan akun tersebut di PR.Social.
 6. Buka popup Tuntasin → tab **Setelan** → atur jaringan aktif, pagu per platform, dan filter reward → klik **Mulai bot**.
 

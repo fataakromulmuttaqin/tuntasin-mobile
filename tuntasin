@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Tuntasin Mobile CLI — pembungkus kecil ke tuntasin-cli.mjs
+DIR="$(cd "$(dirname "$0")" && pwd)"
+exec node "${DIR}/tuntasin-cli.mjs" "$@"

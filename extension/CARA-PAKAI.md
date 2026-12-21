@@ -1,4 +1,8 @@
-# Tuntasin v2.42.2 - Panduan Lengkap
+# Tuntasin v2.43.0 - Panduan Lengkap
+
+> **Baru di v2.43.0 - `cli.html` untuk Tuntasin Mobile CLI:**
+> - Halaman kosong `cli.html` menjadi jembatan CDP agar CLI Termux bisa mengontrol ekstensi
+>   (start/stop/status/logs/lisensi) tanpa membuka UI popup/dashboard. Versi desktop tetap sama.
 
 > **Baru di v2.42.2 - Repo versi HP publik + panduan lisensi wajib:**
 > - Repo **tuntasin-mobile** kini **publik**: `git clone https://github.com/fataakromulmuttaqin/tuntasin-mobile.git ~/tuntasin-hp`

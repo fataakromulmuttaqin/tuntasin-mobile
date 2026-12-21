@@ -1,7 +1,8 @@
 {
-  "version": "2.42.2",
+  "version": "2.43.0",
   "releasedAt": "2026-12-21",
   "changelog": [
+    "v2.43.0: Tambah halaman jembatan cli.html untuk Tuntasin Mobile CLI (versi HP): CLI di Termux mengontrol bot lewat CDP ke Chromium headless — lisensi diinput dari terminal (./tuntasin license), start/stop/status/logs/watch dari terminal tanpa membuka UI popup/dashboard. Versi desktop tetap sama; cli.html hanya halaman kosong.",
     "v2.42.2: Repo versi HP https://github.com/fataakromulmuttaqin/tuntasin-mobile dijadikan PUBLIK sehingga perintah git clone di Termux bisa langsung dipakai tanpa login/token GitHub. Panduan step-by-step versi HP diperjelas — lisensi WAJIB diinput (License Key ATLIC1... di halaman Aktivasi Lisensi saat start.sh); tanpa lisensi valid tombol Mulai bot ditolak dan mode headless tidak menjalankan bot.",
     "v2.42.1: Versi HP dipindah ke repo GitHub terpisah https://github.com/fataakromulmuttaqin/tuntasin-mobile (kini publik, branch main) — clone langsung tanpa -b; branch mobile di repo ekstensi desktop dihapus sehingga repo ini murni ekstensi Chrome. Perubahan kode ekstensi disinkronkan ke folder extension/ di repo tuntasin-mobile saat rilis.",
     "v2.42.0: Pemisahan dua versi — branch main kini murni ekstensi Chrome desktop (folder mobile/termux dihapus dari main). Versi HP (Termux/Chromium) menjadi paket mandiri di branch mobile: installer/launcher/stop/update + panduan di root + salinan kode ekstensi di extension/.",

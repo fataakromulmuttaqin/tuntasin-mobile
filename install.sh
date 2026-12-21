@@ -75,15 +75,16 @@ cat <<EOF
 Selesai. Ekstensi Tuntasin disalin ke dalam Debian: ${EXT_DST}
 Extension ID (perkiraan): ${EXT_ID}
 
-Langkah berikutnya (WAJIB):
-  1. Pastikan aplikasi Termux:X11 sudah terpasang di HP (APK dari F-Droid/GitHub).
-  2. Matikan optimasi baterai untuk Termux & Termux:X11 (Setelan Android -> Aplikasi -> Baterai -> Tanpa batas).
-  3. Jalankan mode layar (login pertama / aktivasi lisensi / ganti setelan):  bash start.sh
-  4. Di jendela Chromium (Termux:X11): tempel License Key (ATLIC1...) di halaman Aktivasi Lisensi yang
-     terbuka otomatis lalu klik "Aktifkan Lisensi". TANPA LISENSI VALID, bot tidak bisa dimulai.
-  5. Login ke PR.Social / FoxiGrow / TurboAbonnes + akun sosial di browser yang sama.
-  6. Buka Dashboard/Popup Tuntasin -> aktifkan "Web Monitor" (Setelan) -> klik "Mulai bot".
-  7. Untuk pemakaian harian TANPA jendela browser:  bash stop.sh  lalu  bash start-bg.sh
-     lalu buka http://127.0.0.1:8787/control di Chrome HP untuk memantau & tombol Mulai/Hentikan.
-  8. Update berikutnya:  bash update.sh  lalu  bash stop.sh  dan  bash start-bg.sh (atau start.sh).
+Langkah berikutnya (WAJIB - versi CLI):
+  1. Pasang aplikasi Termux:X11 (APK dari F-Droid/GitHub) & matikan optimasi baterai Termux/Termux:X11.
+  2. LOGIN AKUN SEKALI (mode layar, butuh jendela browser):  bash start.sh
+     Di jendela Termux:X11: login ke PR.Social / FoxiGrow / TurboAbonnes + akun sosial.
+     Setelah selesai tutup Chromium / tekan Ctrl+C di Termux.
+  3. INPUT LISENSI DARI TERMINAL:  ./tuntasin license
+     Tempel License Key (ATLIC1...) lalu Enter. TANPA LISENSI VALID, bot tidak bisa dimulai.
+  4. JALANKAN BOT (headless + CLI):  ./tuntasin start
+  5. PANTAU DI TERMINAL:  ./tuntasin status   atau   ./tuntasin watch
+     Log:  ./tuntasin logs 50     Bantuan:  ./tuntasin help
+  6. HENTIKAN:  ./tuntasin stop   (matikan total:  ./tuntasin off)
+  7. Update berikutnya:  ./tuntasin update  lalu  ./tuntasin off  dan  ./tuntasin start
 EOF

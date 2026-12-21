@@ -38,6 +38,7 @@ exec "${CHROME_BIN}" \
   --no-sandbox \
   --disable-gpu \
   --disable-dev-shm-usage \
+  --remote-debugging-port=9223 \
   --window-size=1280,900 \
   --hide-scrollbars \
   --no-first-run \
