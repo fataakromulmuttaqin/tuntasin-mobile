@@ -30,30 +30,44 @@ Termux:X11**, lalu memuat folder `extension/` ke Chromium tersebut.
 - Matikan **optimasi baterai** untuk Termux dan Termux:X11 (Setelan Android → Aplikasi → Baterai → Tanpa batas).
 - Charger terpasang saat bot jalan (boros baterai).
 
-## Instalasi (sekali saja)
-1. Pasang Termux & Termux:X11.
-2. Buka Termux, lalu clone repo **tuntasin-mobile** (kalau repo privat, gunakan akses GitHub kamu; alternatif:
-   copy paket versi HP dari PC ke HP lalu taruh di `~/tuntasin-hp`):
+## Instalasi step-by-step (sekali saja)
+> Repo ini **publik** — perintah `git clone` di bawah bisa langsung dijalankan tanpa login GitHub.
 
+1. Pasang **Termux** dan **Termux:X11** (APK dari F-Droid/GitHub), lalu matikan optimasi baterai keduanya.
+2. Buka Termux, jalankan:
    ```bash
+   pkg update -y && pkg upgrade -y
    pkg install -y git
    git clone https://github.com/fataakromulmuttaqin/tuntasin-mobile.git ~/tuntasin-hp
    cd ~/tuntasin-hp
-   ```
-
-3. Jalankan installer:
-
-   ```bash
    bash install.sh
    ```
-
-   Installer akan:
-   - install `proot-distro`, `nodejs`, dan `termux-x11` di Termux,
+   Installer akan (otomatis, sekali saja):
+   - install `proot-distro`, `nodejs`, `termux-x11` di Termux,
    - install **Debian** di proot-distro,
    - install **Chromium ARM64, Openbox, font** di dalam Debian,
-   - menyalin `extension/` ke `/opt/tuntasin/ekstensi-tuntasin` + launcher ke `/opt/tuntasin/` (di dalam Debian).
+   - menyalin `extension/` ke `/opt/tuntasin/ekstensi-tuntasin` + launcher ke `/opt/tuntasin/`.
+3. Jalankan mode layar untuk login & aktivasi lisensi:
+   ```bash
+   bash start.sh
+   ```
+4. Di jendela **Termux:X11** yang terbuka, Chromium membuka halaman **Aktivasi Lisensi**:
+   - Tempel **License Key** (format `ATLIC1...`) di kolom lisensi, lalu klik **Aktifkan Lisensi**.
+   - **Lisensi wajib aktif**: tanpa lisensi valid, tombol **Mulai bot** ditolak (`Lisensi belum aktif`) dan
+     bot tidak akan berjalan di mode headless.
+5. Masih di Chromium dalam Termux:X11, login ke **PR.Social**, **FoxiGrow**, dan **TurboAbonnes**, lalu
+   login ke akun sosial yang mau dikerjakan (Instagram, TikTok, YouTube, X/Twitter, Telegram, dll.).
+   Sesi tersimpan permanen di profil Chromium dalam Debian.
+6. Buka tab **Dashboard/Popup** Tuntasin → atur setelan → aktifkan **Web Monitor** (Setelan → Web Monitor) →
+   klik **Mulai bot**.
+7. Setelah login & lisensi beres, untuk pemakaian harian tanpa jendela:
+   ```bash
+   bash stop.sh
+   bash start-bg.sh
+   ```
+   lalu buka panel kontrol di Chrome HP: `http://127.0.0.1:8787/control`.
 
-## Login pertama & setelan (mode layar)
+## Login pertama, lisensi & setelan (mode layar)
 ```bash
 bash start.sh
 ```
@@ -61,7 +75,10 @@ bash start.sh
 2. Di dalam Debian, Openbox + Chromium dijalankan dengan profil persisten
    `/root/.config/tuntasin-chromium`, memuat ekstensi Tuntasin, lalu membuka tab **Dashboard** dan **Popup**.
 3. Di Chromium dalam Termux:X11:
-   - Masukkan **License Key** Tuntasin saat halaman aktivasi muncul.
+   - **Aktivasi lisensi (wajib):** halaman **Aktivasi Lisensi** terbuka otomatis saat instalasi pertama
+     (kalau tidak, buka dari ikon ekstensi Tuntasin atau `chrome://extensions` → Tuntasin → opsi/extension page).
+     Tempel **License Key** `ATLIC1...` di kolom input lisensi lalu klik **Aktifkan Lisensi**. Status lisensi
+     tampil di popup & dashboard; bot tidak mau mulai bila lisensi belum/tidak valid.
    - Login ke **PR.Social**, **FoxiGrow**, dan **TurboAbonnes**.
    - Login ke akun sosial yang mau dikerjakan (Instagram, TikTok, YouTube, X/Twitter, Telegram, dll.)
      di tab browser yang sama — sesi tersimpan permanen di profil Chromium dalam Debian.
@@ -132,6 +149,9 @@ Debian. Kode ekstensi di `extension/` disinkronkan dari repo desktop `tuntasin` 
 - **Headless: screenshot bukti / captcha gagal**: `captureVisibleTab` & Cloudflare Turnstile di mode headless
   belum tentu selancar mode layar. Jika task yang butuh screenshot/captcha sering gagal di headless, jalankan
   mode layar (`start.sh`) untuk sementara.
+- **Lisensi belum aktif / ditolak**: jalankan `bash start.sh` (mode layar) → tempel License Key `ATLIC1...`
+  di halaman **Aktivasi Lisensi** → klik **Aktifkan Lisensi**. Pastikan HP terhubung internet saat aktivasi
+  pertama (lisensi juga membaca jam internet). Tanpa lisensi valid, bot tidak bisa dimulai.
 - **Panel kontrol tidak merespons / 403**: pastikan `node` terpasang di Termux (`pkg install nodejs`), Web Monitor
   aktif di popup Tuntasin, dan bila kamu menyetel `MONITOR_TOKEN` di server, buka panel dengan `?token=...`.
 
