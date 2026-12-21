@@ -240,7 +240,7 @@ ${bold('Perintah:')}
   ${cyan('status')}            Tampilkan status bot, lisensi, saldo, pendapatan & log terakhir
   ${cyan('watch')} [detik]     Pantau status live (refresh tiap N detik, default 3, Ctrl+C keluar)
   ${cyan('logs')} [n]          Tampilkan n log terakhir (default 30)
-  ${cyan('login')}             Buka mode layar (Termux:X11) untuk login akun / sesi habis
+  ${cyan('login')}             Mode layar (Termux:X11) + tab login otomatis semua platform umum
   ${cyan('off')}               Matikan semuanya (Chromium headless, monitor, wake-lock)
   ${cyan('update')}            Update repo tuntasin-mobile + salin ulang ekstensi ke Debian
   ${cyan('doctor')}            Cek kesehatan instalasi (node, rootfs, CDP, Chromium)
@@ -249,7 +249,7 @@ ${bold('Perintah:')}
 
 ${bold('Alur pertama kali:')}
   1. bash install.sh
-  2. bash start.sh      ${dim('(mode layar) login PR.Social/FoxiGrow/TurboAbonnes + akun sosial, lalu tutup')}
+  2. bash start.sh      ${dim('(mode layar + tab login otomatis semua platform, login lalu tutup)')}
   3. ./tuntasin license ${dim('(tempel License Key ATLIC1... lalu Enter)')}
   4. ./tuntasin start   ${dim('(headless) lalu ./tuntasin status atau ./tuntasin watch')}
 
@@ -279,10 +279,11 @@ async function main() {
     return r.status ?? 1;
   }
   if (cmd === 'login' || cmd === 'ui') {
-    console.log(dim('Menghentikan mesin headless (bila jalan) lalu membuka mode layar untuk login…'));
+    console.log(dim('Menghentikan mesin headless (bila jalan), lalu membuka mode layar + tab login otomatis:'));
+    console.log(dim('PR.Social · FoxiGrow · TurboAbonnes · Instagram · TikTok · YouTube · X · Telegram · GitHub · Discord · MAX · Reddit'));
     spawnSync('bash', [path.join(DIR, 'stop.sh')], { cwd: DIR, stdio: 'ignore' });
     const r = spawnSync('bash', [path.join(DIR, 'start.sh')], { cwd: DIR, stdio: 'inherit' });
-    console.log(dim('\nMode layar ditutup. Jalankan: ./tuntasin start (atau ./tuntasin license dulu bila belum aktivasi).'));
+    console.log(dim('\nMode layar ditutup. Kalau semua akun sudah login, jalankan: ./tuntasin start'));
     return r.status ?? 0;
   }
   if (cmd === 'doctor') {

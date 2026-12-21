@@ -77,9 +77,9 @@ Extension ID (perkiraan): ${EXT_ID}
 
 Langkah berikutnya (WAJIB - versi CLI):
   1. Pasang aplikasi Termux:X11 (APK dari F-Droid/GitHub) & matikan optimasi baterai Termux/Termux:X11.
-  2. LOGIN AKUN SEKALI (mode layar, butuh jendela browser):  bash start.sh
-     Di jendela Termux:X11: login ke PR.Social / FoxiGrow / TurboAbonnes + akun sosial.
-     Setelah selesai tutup Chromium / tekan Ctrl+C di Termux.
+  2. LOGIN AKUN SEKALI (mode layar + tab login otomatis semua platform):  bash start.sh
+     Chromium otomatis membuka tab: PR.Social, FoxiGrow, TurboAbonnes, Instagram, TikTok, YouTube,
+     X (Twitter), Telegram, GitHub, Discord, MAX, Reddit. Login akun yang diperlukan, lalu tutup jendela Chromium.
   3. INPUT LISENSI DARI TERMINAL:  ./tuntasin license
      Tempel License Key (ATLIC1...) lalu Enter. TANPA LISENSI VALID, bot tidak bisa dimulai.
   4. JALANKAN BOT (headless + CLI):  ./tuntasin start

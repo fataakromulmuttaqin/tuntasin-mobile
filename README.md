@@ -46,12 +46,14 @@ Mesin bot tetap memakai ekstensi Tuntasin yang sama (`extension/`) di Chromium h
    ```
 3. **Login akun sekali** (butuh jendela browser, mode layar):
    ```bash
-   bash start.sh
+   bash start.sh   # atau: ./tuntasin login
    ```
-   Di jendela **Termux:X11** yang terbuka, login ke **PR.Social**, **FoxiGrow**, **TurboAbonnes**, dan akun
-   sosial (Instagram, TikTok, YouTube, X/Twitter, Telegram, dll.) di Chromium yang terbuka. Setelah selesai,
-   tutup jendela Chromium lalu tekan `Ctrl+C` di Termux (atau jalankan `bash stop.sh`). Sesi tersimpan
-   permanen di profil `/root/.config/tuntasin-chromium`.
+   Di jendela **Termux:X11** yang terbuka, Chromium otomatis membuka tab login untuk semua platform umum:
+   **PR.Social · FoxiGrow · TurboAbonnes · Instagram · TikTok · YouTube · X (Twitter) · Telegram · GitHub · Discord · MAX · Reddit**
+   (plus tab Dashboard & Popup Tuntasin). Cukup login akun yang mau dipakai — tab akun yang sudah login
+   langsung menampilkan halaman akunnya, dan tab yang tidak diperlukan bisa ditutup. Setelah selesai, tutup
+   jendela Chromium lalu tekan `Ctrl+C` di Termux (atau jalankan `bash stop.sh`). Sesi tersimpan permanen
+   di profil `/root/.config/tuntasin-chromium`.
 4. **Input lisensi lewat CLI** (wajib — tanpa lisensi valid bot tidak mau jalan):
    ```bash
    ./tuntasin license
@@ -87,7 +89,7 @@ Mesin bot tetap memakai ekstensi Tuntasin yang sama (`extension/`) di Chromium h
 | `./tuntasin status` | Ringkasan bot, lisensi, mode, pendapatan & saldo PR.Social/FoxiGrow/TurboAbonnes, log terakhir. |
 | `./tuntasin watch [detik]` | Mode live (default 3 dtk). |
 | `./tuntasin logs [n]` | Tampilkan n log terakhir (default 30). |
-| `./tuntasin login` | Hentikan headless lalu buka mode layar Termux:X11 untuk login akun / sesi habis. |
+| `./tuntasin login` | Mode layar Termux:X11 + tab login otomatis semua platform umum (untuk login awal / sesi habis). |
 | `./tuntasin off` | Matikan semua proses Tuntasin (Chromium, X11, monitor, wake-lock). |
 | `./tuntasin update` | Update repo + salin ulang ekstensi ke Debian (setelahnya `./tuntasin start`). |
 | `./tuntasin doctor` | Cek kesehatan instalasi (node, rootfs, CDP, konflik mode layar). |

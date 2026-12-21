@@ -44,7 +44,24 @@ if [ -z "${CHROME_BIN}" ]; then
   exit 1
 fi
 
-URLS=("chrome-extension://${EXT_ID}/dashboard.html" "chrome-extension://${EXT_ID}/popup.html")
+# Tab login otomatis (khusus mode layar: bash start.sh / ./tuntasin login).
+# Tab akun yang sudah login akan langsung menampilkan halaman akun; cukup login yang belum,
+# lalu tutup tab yang tidak diperlukan. Mode headless (start-bg.sh) tidak membuka tab ini.
+LOGIN_URLS=(
+  "https://pr.social/tasks"
+  "https://foxigrow.com/dashboard"
+  "https://app.turboabonnes.com/tasks"
+  "https://www.instagram.com/"
+  "https://www.tiktok.com/login"
+  "https://accounts.google.com/ServiceLogin?service=youtube"
+  "https://x.com/home"
+  "https://web.telegram.org/a/"
+  "https://github.com/login"
+  "https://discord.com/login"
+  "https://web.max.ru/"
+  "https://www.reddit.com/login/"
+)
+URLS=("chrome-extension://${EXT_ID}/dashboard.html" "chrome-extension://${EXT_ID}/popup.html" "${LOGIN_URLS[@]}")
 
 # Flag penting untuk HP/proot:
 #  - --no-sandbox / --disable-gpu / --disable-dev-shm-usage : stabilitas di proot & RAM terbatas
@@ -71,4 +88,6 @@ FLAGS=(
 )
 
 echo "Menjalankan Chromium dengan ekstensi Tuntasin (ID: ${EXT_ID})..."
+echo "Membuka tab login otomatis: PR.Social, FoxiGrow, TurboAbonnes, Instagram, TikTok, YouTube, X, Telegram, GitHub, Discord, MAX, Reddit."
+echo "Login akun yang diperlukan, lalu tutup jendela Chromium ini dan jalankan: ./tuntasin start"
 exec "${CHROME_BIN}" "${FLAGS[@]}" "${URLS[@]}"
