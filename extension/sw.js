@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.44.3
+ * Tuntasin - Service Worker (sw.js) v2.44.4
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -2085,7 +2085,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.3';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.4';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2112,7 +2112,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.3';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.4';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2178,7 +2178,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.3';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.4';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
@@ -3608,7 +3608,7 @@ function recordActionSuccess(net, action) {
 function recordActionFailure(net, action, status = 'failed', detail = '') {
   const st = String(status || '').toLowerCase();
   // Hanya kegagalan UI/aksi berulang (bukan login/limit/captcha) yang dihitung.
-  if (!['not_found', 'failed'].includes(st)) return;
+  if (!['not_found', 'failed', 'unconfirmed'].includes(st)) return;
   const netKey = canonicalNetKey(net) || 'other';
   const actKey = handlerKind(action) || String(action || '').toLowerCase();
   const k = `${netKey}:${actKey}`;
@@ -3683,6 +3683,47 @@ function noteCommentRejectionBreaker(entry, ts = now()) {
   return true;
 }
 
+// ─── Circuit Breaker Penolakan Like (dari PR.Social rejected orders) ─────────
+// Banyak like TikTok ditolak "Like tidak dapat dikonfirmasi" walau UI sempat berubah.
+// Bila >=2 like platform yang sama ditolak dalam 6 jam, jeda semua aksi like platform itu (6j lalu 12j).
+const LIKE_REJECT_BREAKER_THRESHOLD = 2;
+const LIKE_REJECT_BREAKER_WINDOW_MS = 6 * 60 * 60 * 1000;
+function isLikeNotConfirmedReason(reason) {
+  return /like tidak dapat dikonfirmasi|like not confirmed|could not find your like|could not confirm your like/i.test(String(reason || ''));
+}
+function isRejectedLikeNotConfirmed(entry) {
+  return !!entry && actionKind(entry.action) === 'like' && isLikeNotConfirmedReason(entry.reason || entry.closedReason);
+}
+function noteLikeRejectionBreaker(entry, ts = now()) {
+  if (!entry || actionKind(entry.action) !== 'like' || !isLikeNotConfirmedReason(entry.reason)) return false;
+  const net = canonicalNetKey(entry.platform) || String(entry.platform || '').toLowerCase();
+  if (!net) return false;
+  const list = (Array.isArray(rejectionTracker.failedOrders) ? rejectionTracker.failedOrders : []).filter(e => e
+    && (canonicalNetKey(e.platform) || String(e.platform || '').toLowerCase()) === net
+    && actionKind(e.action) === 'like'
+    && isLikeNotConfirmedReason(e.reason)
+    && Math.abs(ts - (Number(e.rejectedAt) || 0)) <= LIKE_REJECT_BREAKER_WINDOW_MS);
+  if (list.length < LIKE_REJECT_BREAKER_THRESHOLD) return false;
+  if (isActionBreakerPaused(net, 'like', ts)) return false;
+  pruneActionBreakers();
+  const key = actionBreakerKey(net, 'like');
+  const prev = actionBreakerUntil[key];
+  const trips = prev ? Math.min(1, Number(prev.trips) || 0) : 0;
+  const mins = [360, 720][trips];
+  actionBreakerUntil[key] = {
+    until: ts + mins * 60000,
+    trips: trips + 1,
+    lastTripAt: ts,
+    reason: `penolakan like beruntun (${list.length}x dalam 6 jam): ${String(entry.reason || '').slice(0, 100)}`,
+    count: list.length,
+  };
+  put({ actionBreakerUntil }).catch(() => {});
+  const msg = `Like ${platformName(net)} ditolak PR.Social ${list.length}x dalam <6 jam — semua aksi like ${platformName(net)} dijeda ${mins / 60} jam (task lain tetap jalan).`;
+  log(msg, 'warn');
+  notify('like_breaker_' + net + '_' + Math.floor(ts / 600000), `Tuntasin: Like ${platformName(net)} Dijeda`, msg);
+  return true;
+}
+
 function pruneApiPauses() {
   for (const [k, until] of Object.entries(apiPauses)) {
     if (!until || until <= now()) delete apiPauses[k];
@@ -3752,7 +3793,7 @@ function chooseTaskRow(rows, ctx) {
     const retryEntry = retryForRow(row, net, action);
     // Target yang sama sudah dikerjakan platform lain (FoxiGrow/TurboAbonnes) → jangan aksi ganda.
     if (!retryEntry && targetRecentlyActed(net, action, row.target, nowTs, 'prs')) { reasons.dup++; continue; }
-    if (isActionBreakerPaused(net, action, nowTs)) { reasons.breaker++; continue; }
+    if (isActionBreakerPaused(net, action, nowTs) || (actionKind(action) === 'like' && isActionBreakerPaused(net, 'like', nowTs))) { reasons.breaker++; continue; }
     if (isApiPaused(net, action) || isFeedHourlyPaused(net, action, feed)) { reasons.paused++; continue; }
     const bucket = bucketOfAction(action);
     if (!slotAllowed(platformKeyForTask(net), bucket)) { reasons.bucketOff++; continue; }
@@ -4987,7 +5028,10 @@ function reconcileFailedOrderHistory(rows) {
     if (isNewRejected) rejectionTracker.seenRejectedIds.push(id);
     const res = upsertRejectedFailedOrder(r, { rejectedNow: true, reason: describeTrackerReason(r), fromSync: true });
     if (res.changed) changed = true;
-    if (res.entry) noteCommentRejectionBreaker(res.entry, now());
+    if (res.entry) {
+      noteCommentRejectionBreaker(res.entry, now());
+      noteLikeRejectionBreaker(res.entry, now());
+    }
   }
   pruneFailedOrders();
   if (Array.isArray(rejectionTracker.seenRejectedIds) && rejectionTracker.seenRejectedIds.length > 1200) {
@@ -5083,7 +5127,7 @@ function chooseFailedOrderRow(ctx) {
     if (targetRecentlyActed(net, action, e.target || e.targetUrl, nowTs, 'prs')) continue;
     if (isTrapSkipped(e.orderId)) continue;
     if (isTargetTrapSkipped(net, action, e.target || e.targetUrl)) continue;
-    if (isActionBreakerPaused(net, action, nowTs)) continue;
+    if (isActionBreakerPaused(net, action, nowTs) || (actionKind(action) === 'like' && isActionBreakerPaused(net, 'like', nowTs))) continue;
     if (isApiPaused(net, action) || isFeedHourlyPaused(net, action, feed)) continue;
     const bucket = bucketOfAction(action);
     if (!slotAllowed(platformKeyForTask(net), bucket)) continue;
@@ -5176,7 +5220,11 @@ function handleRejectedRows(rows) {
       if (seeded < 4 && isRecent && r.target) {
         if (addRetryTargetFromRow(r, describeTrackerReason(r))) seeded++;
       }
-      upsertRejectedFailedOrder(r, { rejectedNow: true, reason: describeTrackerReason(r) });
+      const upBase = upsertRejectedFailedOrder(r, { rejectedNow: true, reason: describeTrackerReason(r) });
+      if (upBase.entry) {
+        noteCommentRejectionBreaker(upBase.entry, nowTs);
+        noteLikeRejectionBreaker(upBase.entry, nowTs);
+      }
     }
     if (newestRejected) {
       const label = newestRejected.label || `${newestRejected.action || 'task'} ${platformName(newestRejected.platform)}`;
@@ -5204,6 +5252,10 @@ function handleRejectedRows(rows) {
         addRetryTargetFromRow(r, reason);
       }
       const up = upsertRejectedFailedOrder(r, { rejectedNow: true, reason });
+      if (up.entry) {
+        noteCommentRejectionBreaker(up.entry, nowTs);
+        noteLikeRejectionBreaker(up.entry, nowTs);
+      }
       if (up.changed) {
         changed = true;
         if (isNew) {
@@ -11497,18 +11549,25 @@ const bootReady = chrome.storage.local.get([
     }
   }
 
-  // Terapkan aturan mitigasi komentar pada data rejected yang sudah tersimpan:
+  // Terapkan aturan mitigasi komentar & like pada data rejected yang sudah tersimpan:
   // tutup order komentar "tidak dapat dikonfirmasi" dari antrean coba ulang & aktifkan
-  // circuit breaker komentar per platform bila sudah ada >=2 penolakan dalam 6 jam terakhir.
+  // circuit breaker komentar/like per platform bila sudah ada >=2 penolakan dalam 6 jam terakhir.
   pruneFailedOrders();
   try {
     const seenNets = new Map();
+    const seenLikeNets = new Map();
     for (const e of (rejectionTracker.failedOrders || [])) {
-      if (!isRejectedCommentNotConfirmed(e)) continue;
-      const net = canonicalNetKey(e.platform) || String(e.platform || '').toLowerCase();
-      if (net && !seenNets.has(net)) seenNets.set(net, e);
+      if (isRejectedCommentNotConfirmed(e)) {
+        const net = canonicalNetKey(e.platform) || String(e.platform || '').toLowerCase();
+        if (net && !seenNets.has(net)) seenNets.set(net, e);
+      }
+      if (isRejectedLikeNotConfirmed(e)) {
+        const net = canonicalNetKey(e.platform) || String(e.platform || '').toLowerCase();
+        if (net && !seenLikeNets.has(net)) seenLikeNets.set(net, e);
+      }
     }
     for (const e of seenNets.values()) noteCommentRejectionBreaker(e, now());
+    for (const e of seenLikeNets.values()) noteLikeRejectionBreaker(e, now());
   } catch {}
 
   // v2.27.0/v2.28.0: handler MAX react, MAX join, GitHub follow, X like/reply/follow, TikTok comment,

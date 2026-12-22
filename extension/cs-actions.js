@@ -998,7 +998,7 @@
     const c1 = window.getComputedStyle(probe).color || '';
     const c2 = window.getComputedStyle(probe).fill || '';
     const c3 = window.getComputedStyle(el).color || '';
-    return /254,\s*44,\s*85|254,\s*44,\s*85|fe2c55/i.test(`${c1} ${c2} ${c3}`);
+    return /254,\s*44,\s*85|255,\s*59,\s*92|fe2c55|ff3b5c/i.test(`${c1} ${c2} ${c3}`);
   }
 
   function ttHeaderFollowCandidates() {
@@ -1186,16 +1186,29 @@
       return { status: 'already', detail: 'video sudah di-like' };
     }
     clickEl(found.clickable);
+    // UI TikTok bisa berubah optimistis (hati merah) sebelum server menyimpan like.
+    // Jangan pakai apiCheck sebagai alasan menganggap sukses; pastikan state bertahan dulu.
+    const likeIsOn = (cur) => !!cur && (ttLikeIsOn(cur) || ttIsPink(cur));
+    let seenOn = false;
     let confirmed = false;
-    for (let i = 0; i < 24; i++) {
+    for (let i = 0; i < 28; i++) {
       await sleep(300);
+      if (ttLoginWall()) return { status: 'needs_login' };
+      if (ttHasCaptcha()) return { status: 'needs_manual', detail: 'captcha TikTok muncul — selesaikan verifikasi slider di tab TikTok' };
       const cur = ttLikeIcon();
-      if (cur && (ttLikeIsOn(cur) || ttIsPink(cur))) { confirmed = true; break; }
+      if (likeIsOn(cur)) {
+        if (!seenOn) {
+          seenOn = true;
+          await sleep(1500);
+          continue;
+        }
+        confirmed = true;
+        break;
+      }
+      if (seenOn) seenOn = false;
     }
-    if (ttLoginWall()) return { status: 'needs_login' };
     if (confirmed) return { status: 'ok', detail: 'like berhasil' };
-    if (p.apiCheck) return { status: 'ok', detail: 'like diklik (verifikasi API)' };
-    return { status: 'unconfirmed', detail: 'tombol Like belum aktif' };
+    return { status: 'unconfirmed', detail: seenOn ? 'tombol Like berubah tetapi belum stabil' : 'like belum terkonfirmasi di UI TikTok' };
   }
 
   async function ttFavorite(p) {
@@ -1219,14 +1232,26 @@
     };
     if (isFavOn(icon)) return { status: 'already', detail: 'sudah disimpan' };
     clickEl(found.clickable);
+    let seenOn = false;
     let confirmed = false;
-    for (let i = 0; i < 20; i++) {
+    for (let i = 0; i < 26; i++) {
       await sleep(300);
+      if (ttLoginWall()) return { status: 'needs_login' };
+      if (ttHasCaptcha()) return { status: 'needs_manual', detail: 'captcha TikTok muncul — selesaikan verifikasi slider di tab TikTok' };
       const cur = ttFindClickable(['favorite-icon', 'browse-favorite-icon', 'favorite-button'])?.el;
-      if (cur && isFavOn(cur)) { confirmed = true; break; }
+      if (cur && isFavOn(cur)) {
+        if (!seenOn) {
+          seenOn = true;
+          await sleep(1200);
+          continue;
+        }
+        confirmed = true;
+        break;
+      }
+      if (seenOn) seenOn = false;
     }
-    if (confirmed || p.apiCheck) return { status: 'ok', detail: confirmed ? 'favorite berhasil' : 'favorite diklik (verifikasi API)' };
-    return { status: 'unconfirmed', detail: 'status favorite belum terlihat' };
+    if (confirmed) return { status: 'ok', detail: 'favorite berhasil' };
+    return { status: 'unconfirmed', detail: seenOn ? 'status favorite berubah tetapi belum stabil' : 'status favorite belum terlihat' };
   }
 
   async function ttComment(p) {
@@ -1283,6 +1308,50 @@
     await sleep(450);
 
     const snippet = norm(text).slice(0, 28);
+    const accountKey = String(p.account || '').trim().replace(/^@+/, '').toLowerCase();
+    const editorScope = '[data-e2e="comment-input"], [data-e2e="comment-text"], textarea, input, [contenteditable="true"]';
+    const inEditor = (el) => !!(el && el.closest && el.closest(editorScope));
+    const commentRowOf = (el) => (el && el.closest && el.closest('div[class*="DivCommentItemWrapper" i], [data-e2e="comment-item"], [data-e2e="comment-list-item"], li')) || el;
+    const rowBelongsToAccount = (row) => {
+      if (!accountKey || !row || !row.querySelectorAll) return true;
+      const links = [...row.querySelectorAll('a[href^="/@"], a[href*="tiktok.com/@"]')]
+        .map(a => String(a.getAttribute('href') || '').toLowerCase());
+      if (links.length === 0) return true; // DOM tanpa tautan author: jangan memblokir false-negative
+      const want = '/@' + accountKey;
+      return links.some(h => h.includes(want + '/') || h.endsWith(want) || h.includes(want + '?'));
+    };
+    const findPostedComment = () => {
+      // 1) Konten komentar resmi TikTok dan pastikan berasal dari akun yang dipakai (bukan komentar user lain dengan teks sama).
+      const official = visibleAll('[data-e2e="comment-level-1"]').filter(el => {
+        if (inEditor(el)) return false;
+        if (!norm(el.innerText || '').includes(snippet)) return false;
+        return rowBelongsToAccount(commentRowOf(el));
+      });
+      if (official.length) {
+        official.sort((a, b) => {
+          const ra = commentRowOf(a).getBoundingClientRect(), rb = commentRowOf(b).getBoundingClientRect();
+          return (ra.top - rb.top) || (ra.left - rb.left);
+        });
+        return official[0];
+      }
+      // 2) Fallback variasi DOM: hanya di dalam wadah komentar, bukan editor/placeholder.
+      const candidates = visibleAll('[data-e2e*="comment" i] p, [data-e2e*="comment" i] span, [data-e2e*="comment" i] div, div[class*="DivCommentItemWrapper" i] p, div[class*="DivCommentItemWrapper" i] span').filter(el => {
+        if (el.children.length > 2) return false;
+        if (inEditor(el)) return false;
+        if (!norm(el.innerText || '').includes(snippet)) return false;
+        return rowBelongsToAccount(commentRowOf(el));
+      });
+      if (!candidates.length) return null;
+      candidates.sort((a, b) => (a.innerText || '').length - (b.innerText || '').length);
+      return candidates[0];
+    };
+    const confirmStableComment = async () => {
+      const first = findPostedComment();
+      if (!first) return null;
+      await sleep(1800);
+      return findPostedComment();
+    };
+
     const findPostBtn = () => {
       const direct = visibleAll('[data-e2e="comment-post"]').find(b => !isDisabled(b));
       if (direct) return direct;
@@ -1304,55 +1373,43 @@
     if (!postBtn) return { status: 'failed', detail: 'tombol kirim komentar TikTok tidak ditemukan/aktif' };
     try { postBtn.click(); } catch {}
 
-    let postedEl = null;
     let editorCleared = false;
+    let sawOptimistic = false;
     for (let i = 0; i < 34; i++) {
       await sleep(400);
       if (ttLoginWall()) return { status: 'needs_login' };
       if (ttHasCaptcha()) return { status: 'needs_manual', detail: 'captcha TikTok muncul — selesaikan verifikasi slider di tab TikTok' };
-      const candidates = visibleAll('p, span, div, a').filter(el => {
-        if (el.children.length > 2) return false;
-        if (el.closest('[data-e2e="comment-input"], textarea, input, [contenteditable="true"]')) return false;
-        return norm(el.innerText || '').includes(snippet);
-      });
-      if (candidates.length > 0) {
-        candidates.sort((a, b) => {
-          const sc = (el) => (/comment/i.test(`${attr(el, 'data-e2e')} ${el.className || ''}`) || el.closest('[data-e2e*="comment" i], [class*="comment" i]')) ? 0 : 1;
-          return sc(a) - sc(b) || (a.innerText || '').length - (b.innerText || '').length;
-        });
-        postedEl = candidates[0];
-        break;
+      if (findPostedComment()) sawOptimistic = true;
+      const stable = await confirmStableComment();
+      if (stable) {
+        const container = commentRowOf(stable);
+        scrollIntoViewSafe(container, 'center');
+        await sleep(350);
+        return { status: 'ok', detail: 'komentar terkirim' };
       }
       const edNow = findEditor();
       if (!edNow || !norm(edNow.innerText || '').includes(snippet)) editorCleared = true;
       if (editorCleared && i >= 7) break;
     }
-    if (postedEl) {
-      const container = postedEl.closest('[data-e2e*="comment-item" i], li, [class*="CommentItem" i], [class*="comment-item" i], [class*="DivComment" i]') || postedEl;
-      scrollIntoViewSafe(container, 'center');
-      await sleep(400);
-      return { status: 'ok', detail: 'komentar terkirim' };
-    }
-    // Editor kosong setelah tombol Post aktif diklik: jangan langsung anggap sukses —
-    // komentar bisa ditahan/ditinjau sehingga tidak terlihat. Tunggu & cek elemen komentar dulu.
+    // Editor kosong setelah tombol Post diklik: jangan langsung anggap sukses —
+    // komentar bisa ditahan/ditinjau atau baru muncul belakangan. Tunggu & cek elemen komentar dulu.
     if (editorCleared) {
-      const lateEl = await waitFor(() => {
-        const cands = visibleAll('p, span, div, a').filter(el => {
-          if (el.children.length > 2) return false;
-          if (el.closest('[data-e2e="comment-input"], textarea, input, [contenteditable="true"]')) return false;
-          return norm(el.innerText || '').includes(snippet);
-        });
-        return cands[0] || null;
-      }, 8000, 400);
-      if (lateEl) {
-        const container = lateEl.closest('[data-e2e*="comment-item" i], li, [class*="CommentItem" i], [class*="comment-item" i], [class*="DivComment" i]') || lateEl;
-        scrollIntoViewSafe(container, 'center');
-        await sleep(400);
-        return { status: 'ok', detail: 'komentar terkirim' };
+      for (let i = 0; i < 8; i++) {
+        if (findPostedComment()) sawOptimistic = true;
+        const stable = await confirmStableComment();
+        if (stable) {
+          const container = commentRowOf(stable);
+          scrollIntoViewSafe(container, 'center');
+          await sleep(350);
+          return { status: 'ok', detail: 'komentar terkirim' };
+        }
+        await sleep(650);
       }
       const panel = document.querySelector('[data-e2e="comment-input"]')?.closest('div[class*="comment" i]') || document.querySelector('[data-e2e="comment-input"]')?.parentElement;
       if (panel) scrollIntoViewSafe(panel, 'center');
-      return { status: 'unconfirmed', detail: 'komentar tidak tampil di daftar setelah dikirim (kemungkinan ditahan TikTok)' };
+      return { status: 'unconfirmed', detail: sawOptimistic
+        ? 'komentar sempat muncul lalu hilang dari daftar (kemungkinan ditahan/moderasi TikTok)'
+        : 'komentar tidak tampil di daftar setelah dikirim (kemungkinan ditahan TikTok)' };
     }
     return { status: 'unconfirmed', detail: 'komentar belum terlihat di daftar' };
   }

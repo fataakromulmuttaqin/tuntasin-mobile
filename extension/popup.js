@@ -510,7 +510,7 @@ function safeHttpUrl(raw) {
 function renderUpdateBanner(upd) {
   latestUpdateInfo = upd || null;
   if (appVersionLabel) {
-    const manifestVer = chrome.runtime.getManifest?.().version || '2.44.3';
+    const manifestVer = chrome.runtime.getManifest?.().version || '2.44.4';
     appVersionLabel.textContent = `v${upd?.currentVersion || manifestVer}`;
   }
   if (!updateBanner) return;

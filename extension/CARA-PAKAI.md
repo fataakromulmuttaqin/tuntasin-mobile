@@ -1,4 +1,16 @@
-# Tuntasin v2.44.3 - Panduan Lengkap
+# Tuntasin v2.44.4 - Panduan Lengkap
+
+> **Baru di v2.44.4 - TikTok Like & Komentar: verifikasi stabil, tidak kirim hasil palsu:**
+> - **Like/Favorite TikTok** tidak lagi lolos hanya karena `apiCheck`; tombol harus
+>   benar-benar aktif (`aria-pressed`/Unlike/warna pink baru) dan bertahan ±1,8 dtk.
+>   UI TikTok bisa optimistis (hati merah) walau server tidak menyimpan like.
+> - **Komentar TikTok** hanya dianggap sukses bila teks tampil di daftar komentar
+>   resmi (`comment-level-1`) **dan** author-nya akun yang dipakai (`/@username`),
+>   lalu bertahan ±1,8 dtk — mencegah false-positive dari komentar user lain yang
+>   teksnya sama. Bila hilang/ditahan TikTok → `unconfirmed` (tidak dikirim ke PR.Social).
+> - **Status `unconfirmed`** ikut dihitung circuit breaker aksi.
+> - **Circuit breaker Like per platform**: ≥2 like ditolak PR.Social dalam 6 jam →
+>   semua aksi like platform dijeda 6 jam lalu 12 jam (termasuk antrean coba ulang).
 
 > **Baru di v2.44.3 - FoxiGrow: diam 10 dtk setelah start & bukti X Live Broadcast:**
 > - Setelah quest FoxiGrow di-start/claim, bot diam dulu **10–12 detik** sebelum membuka

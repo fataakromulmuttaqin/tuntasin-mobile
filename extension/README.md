@@ -2,7 +2,7 @@
 
 Ekstensi Chrome/Chromium (Manifest V3) untuk mengerjakan task PR.Social secara otomatis di banyak jaringan: Instagram, TikTok, YouTube, Telegram, GitHub, X/Twitter, dan jaringan lain via handler generik.
 
-Versi saat ini: **v2.44.3**
+Versi saat ini: **v2.44.4**
 
 ## Fitur utama
 
@@ -58,7 +58,7 @@ Versi saat ini: **v2.44.3**
 
 ## Riwayat update sejak v2.7.0
 
-Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.44.3**:
+Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.44.4**:
 
 ### v2.8.0 — v2.8.1: Retry semua tugas gagal
 - Bot menyinkronkan seluruh riwayat tugas berstatus `rejected` dari PR.Social (semua halaman `/api/cabinet/my-tasks/list?src=site&st=rejected`) dan mencoba ulang langsung seperti tombol **Coba lagi** (`POST /api/tasks/{order_id}/start`).
@@ -242,6 +242,12 @@ Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai
 - **Dialog native** (`alert`/`confirm`/`prompt`) di tab target dinetralkan lewat injeksi MAIN world sebelum aksi (`confirm → true`, `prompt → nilai default`) agar halaman tidak macet menunggu dialog.
 - **Deteksi pembatasan tidak terlalu sensitif**: pola luas `something went wrong...try/reload`, `try reloading`, `silakan coba lagi`, `muat ulang` dihapus dari `RESTRICTION_PATTERNS`/`detectRestrictionInPage`; error sementara kini ditangani sebagai popup retry, bukan jeda platform 60 menit.
 - **Diuji real-DOM di browser (18 skenario lulus)**: cookie reject/accept, open-in-app, notifikasi, error sementara retry, konfirmasi join Telegram, age gate 18+, onboarding rules + checkbox Discord, login popup tidak disentuh, banner global, share dialog aman dari watcher, pra-aksi → follow sukses, popup notifikasi di tengah aksi → follow tetap sukses, login popup → `needs_login`, error popup → retry sukses, Telegram `tgJoin` dengan popup konfirmasi → sukses.
+
+### v2.44.4: TikTok Like & Komentar — verifikasi stabil, tidak kirim hasil palsu
+- **Like/Favorite TikTok tidak lagi dianggap sukses lewat `apiCheck`**: `ttLike` & `ttFavorite` wajib melihat tombol berubah aktif (`aria-pressed=true` / label Unlike / warna pink baru `rgb(255, 59, 92)` / `#ff3b5c`) dan stabil ±1,8 dtk sebelum status `ok`; UI TikTok bisa berubah optimistis walau server tidak menyimpan. Bila tidak terkonfirmasi → `unconfirmed`, task dibatalkan sebelum dikirim ke PR.Social.
+- **Komentar TikTok hanya sukses bila benar-benar tampil sebagai akun yang dipakai**: verifikasi membaca daftar komentar resmi (`comment-level-1`), mencocokkan teks komentar, dan memastikan tautan author di kartu komentar cocok dengan `@username` akun (mencegah false-positive dari komentar user lain yang teksnya sama pada task Custom Comment), lalu memastikan komentar bertahan ±1,8 dtk; komentar yang hilang/ditahan TikTok → `unconfirmed`.
+- **Status `unconfirmed` masuk circuit breaker aksi**: kegagalan UI berulang (termasuk like/komentar TikTok yang tidak terkonfirmasi) kini dihitung dan bisa menjeda jenis aksi tersebut.
+- **Circuit breaker Like per platform**: bila ≥2 like platform sama ditolak PR.Social dalam 6 jam, semua aksi like platform itu dijeda **6 jam** lalu **12 jam** (termasuk antrean coba ulang); task lain tetap jalan. Sebelumnya breaker hanya berlaku untuk komentar.
 
 ### v2.44.3: FoxiGrow — diam 10 dtk setelah start & bukti X Live Broadcast View
 - **Jeda setelah start**: setelah quest FoxiGrow sukses di-claim, bot **diam dulu 10–12 detik** sebelum membuka target/mengerjakan aksi; setelah captcha Turnstile terverifikasi juga menunggu 10–12 detik sebelum claim ulang (agar captcha/start dianggap sukses).
@@ -453,7 +459,7 @@ Repo ini **private**: `https://github.com/fataakromulmuttaqin/tuntasin` (branch 
    - **Dari ekstensi lama:** tombol **Unduh update** di popup juga menghasilkan ZIP `Tuntasin-v<versi>.zip`.
 2. Pastikan folder yang akan dipilih berisi langsung `manifest.json`, `sw.js`, `cs-actions.js`, `popup.html`, folder `icons/`, dan file pendukung lain. Jika hasil ekstrak berlapis (`tuntasin-main/tuntasin-main`), pilih folder paling dalam yang berisi `manifest.json`.
 3. Di browser baru: buka `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`) → aktifkan **Developer mode** → klik **Load unpacked** → pilih folder tadi.
-4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.44.3** tanpa tombol **Errors**.
+4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.44.4** tanpa tombol **Errors**.
 5. Login di browser baru ke `https://pr.social` dan semua akun sosial yang akan dipakai (Instagram, TikTok, YouTube, Telegram Web, GitHub/X, dll), lalu tautkan akun tersebut di PR.Social.
 6. Buka popup Tuntasin → tab **Setelan** → atur jaringan aktif, pagu per platform, dan filter reward → klik **Mulai bot**.
 
