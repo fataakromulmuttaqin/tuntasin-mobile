@@ -118,6 +118,7 @@ Selesai. Ekstensi Tuntasin disalin ke dalam Debian: ${EXT_DST}
 
 Langkah berikutnya (WAJIB - versi CLI):
   1. Pasang aplikasi Termux:X11 (APK dari F-Droid/GitHub) & matikan optimasi baterai Termux/Termux:X11.
+     Jika Termux dimatikan Android dengan "signal 9" saat mode layar, lihat README bagian troubleshooting signal 9.
   2. LOGIN AKUN SEKALI (mode layar + tab login otomatis semua platform):  bash start.sh
      Chromium otomatis membuka tab: PR.Social, FoxiGrow, TurboAbonnes, Instagram, TikTok, YouTube,
      X (Twitter), Telegram, GitHub, Discord, MAX, Reddit. Login akun yang diperlukan, lalu tutup jendela Chromium.

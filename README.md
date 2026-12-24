@@ -18,6 +18,9 @@ Mesin bot tetap memakai ekstensi Tuntasin yang sama (`extension/`) di Chromium h
 - Aplikasi **Termux:X11** (APK dari F-Droid atau GitHub `termux/termux-x11`) — hanya untuk login akun.
 - Koneksi internet (unduhan pertama ±500–800 MB).
 - Matikan **optimasi baterai** untuk Termux dan Termux:X11 (Setelan Android → Aplikasi → Baterai → Tanpa batas).
+- Android 12+ membatasi jumlah proses anak per aplikasi (phantom process killer, ±32 proses). Bila Termux
+  pernah berhenti dengan `[Process completed (signal 9)]`, lihat troubleshooting **signal 9** di bawah
+  (opsi Developer options / ADB, mode minimal, atau mode headless).
 - Charger terpasang saat bot jalan (boros baterai).
 
 ## Isi paket versi HP
@@ -109,6 +112,44 @@ Masih tersedia bila mau: `bash start-bg.sh` menyalakan Web Monitor di `http://12
 sudah mencakup semuanya.
 
 ## Tips & troubleshooting
+- **`[Process completed (signal 9) - press Enter]` + layar Termux:X11 hitam saat `bash start.sh`**: Chromium + 12 tab login membuat terlalu banyak proses anak, lalu **phantom process killer Android** (batas ±32 proses anak) atau RAM penuh membunuh proses Termux/proot dengan SIGKILL (signal 9). Itu bukan bug halaman `ERR_BLOCKED_BY_CLIENT`; tab/ekstensi bisa saja sudah terbuka sebelum dibunuh. Versi terbaru menekan jumlah proses:
+  - Launcher memakai `--renderer-process-limit=2 --disable-site-isolation-trials --in-process-gpu` (tab beda situs berbagi renderer; di uji lokal total proses turun dari ±34 ke ±13–14 untuk 12 tab + Dashboard + Popup) dan `exec` Chromium tanpa shell `wait`/wrapper tambahan.
+  - Pendeteksi ID ekstensi memakai regex bash (tanpa pipeline `grep`/`sed` per loop) dan berhenti setelah Dashboard/Popup terbuka.
+
+  Update lalu coba lagi:
+  ```bash
+  cd ~/tuntasin-hp
+  ./tuntasin update
+  bash stop.sh
+  bash start.sh
+  ```
+  Bila masih muncul signal 9:
+  1. **Baterai/background**: matikan optimasi baterai untuk **Termux** dan **Termux:X11** (Setelan Android → Aplikasi → Baterai → **Tanpa batas**), izinkan autostart/aktivitas background (Xiaomi/Oppo/Vivo/Samsung), dan **jangan swipe Termux dari daftar aplikasi terbaru** saat bot jalan.
+  2. **Mode minimal** (tanpa 12 tab login; hanya Dashboard/Popup — login akun manual dari address bar Chromium):
+     ```bash
+     TUNTASIN_MINIMAL=1 bash start.sh
+     ```
+     Atau pakai **mode headless** untuk pemakaian harian (1 tab Dashboard saja, proses paling sedikit): `./tuntasin start` / `bash start-bg.sh`.
+  3. **Developer options**: cari **“Disable child process restrictions”** (Android 12–13, tergantung ROM) → aktifkan. Di Android 14+ opsi ini sering tidak ada walau sudah diaktifkan; gunakan ADB di bawah.
+  4. **ADB dari PC** (USB debugging / Wireless debugging aktif). Dari komputer yang terhubung ke HP:
+     ```bash
+     adb shell "settings put global settings_enable_monitor_phantom_procs false"
+     adb shell "device_config put activity_manager max_phantom_processes 2147483647"
+     ```
+     Android 14+ kadang mereset `device_config` saat sinkronisasi; kunci dulu lalu ulangi perintah kedua:
+     ```bash
+     adb shell "device_config set_sync_disabled_for_tests persistent"
+     adb shell "device_config put activity_manager max_phantom_processes 2147483647"
+     ```
+     Verifikasi (harus `false` dan angka besar):
+     ```bash
+     adb shell "settings get global settings_enable_monitor_phantom_procs"
+     adb shell "device_config get activity_manager max_phantom_processes"
+     ```
+     Setelah itu tutup paksa Termux + Termux:X11, buka lagi, lalu jalankan `bash start.sh`. Di sebagian ROM/Android versi baru perintah ADB bisa ditolak atau berubah; cek dokumentasi ROM kamu.
+  5. **RAM**: Chromium + Debian butuh RAM cukup (6–8 GB disarankan). Tutup aplikasi lain yang berat, pakai mode headless untuk harian, dan restart HP bila RAM sudah penuh.
+
+  Catatan: error DBus/udev/UPower (`Failed to connect to the bus ... /run/dbus/system_bus_socket`, `Failed to initialize a udev monitor`) hanya peringatan Chromium di proot dan **bukan** penyebab layar hitam/signal 9.
 - **Layar mati / bot berhenti**: matikan optimasi baterai Termux & Termux:X11, izinkan autostart/background
   (Xiaomi/Oppo/Vivo/Samsung), dan jangan swipe-keluar Termux dari daftar aplikasi terbaru.
 - **`./tuntasin status` bilang mesin belum berjalan**: jalankan `./tuntasin start` (otomatis menyalakan mesin).

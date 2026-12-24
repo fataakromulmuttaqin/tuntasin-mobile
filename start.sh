@@ -59,9 +59,31 @@ if [ "${X11_READY}" != "1" ]; then
   exit 1
 fi
 
+LAUNCH_ARGS=""
+if [ "${TUNTASIN_MINIMAL:-0}" = "1" ]; then
+  LAUNCH_ARGS="--minimal"
+  echo "Mode minimal: 12 tab login otomatis dilewati (login akun manual dari address bar / tab Dashboard)."
+fi
+
 echo "Menjalankan Chromium + Tuntasin di dalam Debian..."
 echo "(Biarkan Termux & Termux:X11 tetap berjalan; hentikan dengan: bash stop.sh)"
 # proot-distro >= 5.x butuh --shared-x11 untuk bind socket X11; versi lama tidak punya flag ini.
 X11_FLAG=""
 if proot-distro login --help 2>&1 | grep -q -- '--shared-x11'; then X11_FLAG="--shared-x11"; fi
-proot-distro login "${DISTRO}" --shared-tmp ${X11_FLAG} -- bash /opt/tuntasin/launch-chromium.sh
+CODE=0
+proot-distro login "${DISTRO}" --shared-tmp ${X11_FLAG} -- bash /opt/tuntasin/launch-chromium.sh ${LAUNCH_ARGS} || CODE=$?
+
+if [ "${CODE}" = "137" ] || [ "${CODE}" = "9" ]; then
+  echo "" >&2
+  echo "Proses Tuntasin dihentikan paksa oleh Android (signal 9 / 137) — biasanya karena" >&2
+  echo "phantom process killer atau RAM penuh, bukan bug halaman ekstensi." >&2
+  echo "Coba (urut):" >&2
+  echo "  1. Matikan optimasi baterai Termux & Termux:X11; jangan swipe Termux dari recents." >&2
+  echo "  2. Jalankan mode hemat tab:  TUNTASIN_MINIMAL=1 bash start.sh" >&2
+  echo "  3. Untuk pemakaian harian pakai mode headless:  bash start-bg.sh  (atau ./tuntasin start)" >&2
+  echo "  4. Bila masih: aktifkan Developer options -> 'Disable child process restrictions'," >&2
+  echo "     atau lewat ADB: adb shell \"settings put global settings_enable_monitor_phantom_procs false\"" >&2
+  echo "     dan: adb shell \"device_config put activity_manager max_phantom_processes 2147483647\"" >&2
+  echo "     (lihat README bagian troubleshooting signal 9)." >&2
+fi
+exit "${CODE}"

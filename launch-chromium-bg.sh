@@ -4,8 +4,12 @@
 # yang sudah dilakukan di mode X11 langsung terpakai. Jangan jalankan bersamaan dengan mode X11.
 # ID ekstensi dideteksi dari CDP setelah Chromium jalan (tidak dihitung dari path), lalu tab
 # Dashboard dibuka memakai ID asli agar tidak muncul ERR_BLOCKED_BY_CLIENT.
+# Mode headless hanya membuka 1 tab Dashboard, ditambah flag hemat proses (renderer limit +
+# disable-site-isolation-trials + in-process-gpu) supaya tidak kena phantom process killer
+# Android (Termux "[Process completed (signal 9)]"). Launcher memakai `exec` tanpa shell `wait`.
 set -u
 
+LAUNCHER_PID="$$"
 EXT_DIR="/opt/tuntasin/ekstensi-tuntasin"
 PROFILE="/root/.config/tuntasin-chromium"
 CDP_PORT=9223
@@ -28,11 +32,12 @@ fi
 
 open_dashboard() {
   local list="" ext_id="" enc="" i
-  for i in $(seq 1 80); do
+  for i in $(seq 1 60); do
+    kill -0 "${LAUNCHER_PID}" 2>/dev/null || return 0
     list="$(curl -fsS --max-time 2 "http://127.0.0.1:${CDP_PORT}/json/list" 2>/dev/null || true)"
-    if [ -n "${list}" ]; then
-      ext_id="$(printf '%s' "${list}" | grep -o 'chrome-extension://[a-p]\{32\}/\(sw\.js\|license\.html\|dashboard\.html\|popup\.html\|cli\.html\)' | head -n 1 | sed 's#chrome-extension://##; s#/.*##')"
-      if [ -n "${ext_id}" ]; then break; fi
+    if [[ "${list}" =~ chrome-extension://([a-p]{32})/(sw\.js|license\.html|dashboard\.html|popup\.html|cli\.html) ]]; then
+      ext_id="${BASH_REMATCH[1]}"
+      break
     fi
     sleep 0.5
   done
@@ -49,13 +54,17 @@ open_dashboard() {
   curl -fsS -X PUT "http://127.0.0.1:${CDP_PORT}/json/new?${enc}" >/dev/null 2>&1 || true
 }
 
-echo "Menjalankan Chromium HEADLESS dengan ekstensi Tuntasin (ID dideteksi otomatis)..."
+echo "Menjalankan Chromium HEADLESS dengan ekstensi Tuntasin (ID dideteksi otomatis, mode hemat proses)..."
 
-"${CHROME_BIN}" \
+( open_dashboard ) &
+exec "${CHROME_BIN}" \
   --headless=new \
   --no-sandbox \
   --disable-gpu \
+  --in-process-gpu \
   --disable-dev-shm-usage \
+  --renderer-process-limit=2 \
+  --disable-site-isolation-trials \
   --remote-debugging-port="${CDP_PORT}" \
   --window-size=1280,900 \
   --hide-scrollbars \
@@ -71,12 +80,4 @@ echo "Menjalankan Chromium HEADLESS dengan ekstensi Tuntasin (ID dideteksi otoma
   --user-data-dir="${PROFILE}" \
   --load-extension="${EXT_DIR}" \
   --disable-extensions-except="${EXT_DIR}" \
-  about:blank &
-CHROME_PID=$!
-trap 'kill "${CHROME_PID}" 2>/dev/null || true' INT TERM HUP
-open_dashboard &
-TABS_PID=$!
-wait "${CHROME_PID}"
-EXIT_CODE=$?
-kill "${TABS_PID}" 2>/dev/null || true
-exit "${EXIT_CODE}"
+  about:blank

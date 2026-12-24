@@ -7,14 +7,24 @@
 # environment (proot/symlink/versi), sehingga tab chrome-extension:// dengan ID tebakan bisa
 # menjadi "This page has been blocked by Chromium / ERR_BLOCKED_BY_CLIENT". Di sini ID asli
 # dideteksi dari CDP setelah Chromium jalan, lalu tab Dashboard & Popup dibuka memakai ID itu.
+# CATATAN HP: Android membunuh aplikasi yang punya terlalu banyak proses anak (phantom process
+# killer, biasanya batas ~32 proses) -> Termux menampilkan "[Process completed (signal 9)]" dan
+# layar X11 hitam. Karena itu jumlah proses ditekan: renderer dibatasi, site isolation dimatikan
+# (tab beda situs berbagi renderer), GPU digabung ke proses browser, dan launcher memakai `exec`
+# supaya tidak ada shell `wait` tambahan. Pendeteksi tab berjalan sekali lalu selesai.
 set -u
 
 export DISPLAY="${DISPLAY:-:0}"
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/tmp}"
 
+LAUNCHER_PID="$$"
 EXT_DIR="/opt/tuntasin/ekstensi-tuntasin"
 PROFILE="/root/.config/tuntasin-chromium"
 CDP_PORT="${TUNTASIN_X11_CDP_PORT:-9222}"
+MINIMAL=0
+for arg in "$@"; do
+  if [ "${arg}" = "--minimal" ]; then MINIMAL=1; fi
+done
 
 if [ ! -f "${EXT_DIR}/manifest.json" ]; then
   echo "Ekstensi belum disalin ke ${EXT_DIR}. Jalankan install/update dari Termux dulu." >&2
@@ -29,10 +39,9 @@ if command -v openbox >/dev/null 2>&1 && ! pgrep -x openbox >/dev/null 2>&1; the
   sleep 1
 fi
 
-# Session DBus opsional (beberapa komponen Chromium memerlukannya).
-if command -v dbus-launch >/dev/null 2>&1 && [ -z "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
-  eval "$(dbus-launch --sh-syntax 2>/dev/null || true)"
-fi
+# DBus sengaja tidak dinyalakan: Chromium tetap berjalan normal tanpa session bus (hanya
+# menulis peringatan "Failed to connect to the bus" yang tidak berbahaya), dan tidak
+# menambah proses dbus-daemon di hitungan proses anak Android.
 
 CHROME_BIN=""
 for b in chromium chromium-browser; do
@@ -68,10 +77,17 @@ LOGIN_URLS=(
 #    --disable-backgrounding-occluded-windows : tab background & service worker bot tidak di-throttle Android
 #  - --load-extension + --disable-extensions-except : memuat ekstensi Tuntasin dari folder repo
 #  - --remote-debugging-port : dipakai launcher untuk mendeteksi ID ekstensi asli (port beda dari headless)
+#  - --renderer-process-limit=2 + --disable-site-isolation-trials : batasi jumlah proses renderer
+#    (12 tab login beda situs berbagi renderer, bukan 12+ proses terpisah) agar tidak kena
+#    phantom process killer Android (signal 9). Tanpa disable-site-isolation-trials, limit tidak banyak efek.
+#  - --in-process-gpu : satukan proses GPU ke proses browser (hemat 1 proses).
 FLAGS=(
   --no-sandbox
   --disable-gpu
+  --in-process-gpu
   --disable-dev-shm-usage
+  --renderer-process-limit=2
+  --disable-site-isolation-trials
   --no-first-run
   --no-default-browser-check
   --disable-session-crashed-bubble
@@ -90,11 +106,14 @@ FLAGS=(
 
 open_extension_tabs() {
   local list="" ext_id="" enc="" i
-  for i in $(seq 1 80); do
+  # Loop 60 x 0.5 dtk (maks 30 dtk). Deteksi memakai regex bash bawaan supaya tidak
+  # menyalakan pipeline grep/sed/head (menghemat proses saat Chromium baru start).
+  for i in $(seq 1 60); do
+    kill -0 "${LAUNCHER_PID}" 2>/dev/null || return 0
     list="$(curl -fsS --max-time 2 "http://127.0.0.1:${CDP_PORT}/json/list" 2>/dev/null || true)"
-    if [ -n "${list}" ]; then
-      ext_id="$(printf '%s' "${list}" | grep -o 'chrome-extension://[a-p]\{32\}/\(sw\.js\|license\.html\|dashboard\.html\|popup\.html\|cli\.html\)' | head -n 1 | sed 's#chrome-extension://##; s#/.*##')"
-      if [ -n "${ext_id}" ]; then break; fi
+    if [[ "${list}" =~ chrome-extension://([a-p]{32})/(sw\.js|license\.html|dashboard\.html|popup\.html|cli\.html) ]]; then
+      ext_id="${BASH_REMATCH[1]}"
+      break
     fi
     sleep 0.5
   done
@@ -114,16 +133,18 @@ open_extension_tabs() {
   curl -fsS -X PUT "http://127.0.0.1:${CDP_PORT}/json/new?${enc}" >/dev/null 2>&1 || true
 }
 
-echo "Menjalankan Chromium dengan ekstensi Tuntasin (ID dideteksi otomatis)..."
-echo "Membuka tab login otomatis: PR.Social, FoxiGrow, TurboAbonnes, Instagram, TikTok, YouTube, X, Telegram, GitHub, Discord, MAX, Reddit."
+if [ "${MINIMAL}" = "1" ]; then
+  LOGIN_URLS=( "about:blank" )
+  echo "Mode minimal: tanpa 12 tab login otomatis (login akun lewat address bar / tab Dashboard)."
+fi
+
+echo "Menjalankan Chromium dengan ekstensi Tuntasin (ID dideteksi otomatis, mode hemat proses)..."
+if [ "${MINIMAL}" != "1" ]; then
+  echo "Membuka tab login otomatis: PR.Social, FoxiGrow, TurboAbonnes, Instagram, TikTok, YouTube, X, Telegram, GitHub, Discord, MAX, Reddit."
+fi
 echo "Login akun yang diperlukan, lalu tutup jendela Chromium ini dan jalankan: ./tuntasin start"
 
-"${CHROME_BIN}" "${FLAGS[@]}" "${LOGIN_URLS[@]}" &
-CHROME_PID=$!
-trap 'kill "${CHROME_PID}" 2>/dev/null || true' INT TERM HUP
-open_extension_tabs &
-TABS_PID=$!
-wait "${CHROME_PID}"
-EXIT_CODE=$?
-kill "${TABS_PID}" 2>/dev/null || true
-exit "${EXIT_CODE}"
+# Pendeteksi tab dijalankan sekali di background, lalu `exec` menggantikan shell dengan Chromium:
+# tidak ada proses `wait`/wrapper tambahan yang ikut dihitung Android sebagai proses anak.
+( open_extension_tabs ) &
+exec "${CHROME_BIN}" "${FLAGS[@]}" "${LOGIN_URLS[@]}"
