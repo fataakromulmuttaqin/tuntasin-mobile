@@ -2,7 +2,7 @@
 
 Ekstensi Chrome/Chromium (Manifest V3) untuk mengerjakan task PR.Social secara otomatis di banyak jaringan: Instagram, TikTok, YouTube, Telegram, GitHub, X/Twitter, dan jaringan lain via handler generik.
 
-Versi saat ini: **v2.44.4**
+Versi saat ini: **v2.44.5**
 
 ## Fitur utama
 
@@ -18,7 +18,7 @@ Versi saat ini: **v2.44.4**
 - **Auto tarik saldo PR.Social** (default **aktif** sejak v2.18.0; bisa dimatikan): di tab PR Social → Tarik saldo ada switch + threshold (default $0.50). Hanya berjalan saat mode PR.Social aktif & bot berjalan; bot otomatis mendeteksi metode & alamat pembayaran yang terdaftar di akun PR.Social (prioritas metode terakhir dipakai → USDT BEP20 → minimum terendah; mendukung USDT BEP20, USDT TON, TRX, GRAM TON, USDT TRC20, kartu bank RUB). Bila saldo tersedia ≥ threshold & minimum metode, bot menarik seluruh saldo tersedia (floor 2 desimal), memantau status hold 5 menit → antrean → paid tanpa submit ganda, dan retry otomatis maks 2× (jeda 15 menit) bila ditolak/dibatalkan. Log + notifikasi untuk setiap tahap.
 - **Auto tarik saldo FoxiGrow** (default **aktif**): tab FoxiGrow → Tarik saldo — switch + threshold minimal **$2** (mengikuti minimum API `GET /api/v1/payout/balance`) + **alamat USDT BEP20** (`0x...` 40 hex). Saat mode FoxiGrow aktif, bot refresh saldo lalu memanggil `POST /api/v1/payout/withdraw` `{asset:"USDT", amount, toAddress}` bila saldo USDT ≥ threshold dan tidak ada penarikan PENDING; amount dibulatkan ke bawah 3 desimal. Alamat kosong/tidak valid → penarikan ditunda + notifikasi. Fee 5% bila penarikan < $5 (info dari API).
 - **Auto tarik saldo TurboAbonnes** (default **aktif**): tab TurboAbonnes → Tarik saldo — switch + threshold default **€0,10** (minimal €0,10) + kolom opsional **kode email withdraw**. Bot membaca Wallet TurboAbonnes lalu menjalankan sheet Withdraw (amount → kode email → sent) bila saldo ≥ threshold. Penarikan resmi TurboAbonnes baru terbuka setelah **20 task approved**, butuh **payout address** tersimpan di Wallet (penambahan alamat butuh kode email), dan langkah verifikasi **kode email**; bila kode belum diisi bot berhenti di langkah kode + notifikasi, lalu lanjut otomatis setelah kode diisi di Setelan.
-- **Auto retake screenshot**: hasil `captureVisibleTab` divalidasi (format, ukuran, dan deteksi gambar kosong/seragam via OffscreenCanvas). Jika gagal/kosong, bot otomatis mengambil ulang hingga 2 kali (maks 3 percobaan) dengan jeda aman ±2–3,5 detik; berlaku untuk bukti task reguler dan Premium. Jika tetap gagal, task dibatalkan/dilewati seperti sebelumnya.
+- **Auto retake screenshot**: screenshot bukti diambil **full-page/full-screen** lewat `chrome.debugger` (fallback maximize + `captureVisibleTab`), lalu hasilnya divalidasi (format, ukuran, dan deteksi gambar kosong/seragam via OffscreenCanvas). Jika gagal/kosong, bot otomatis mengambil ulang hingga 2 kali (maks 3 percobaan) dengan jeda aman ±2–3,5 detik; berlaku untuk bukti task reguler, Premium, FoxiGrow, dan TurboAbonnes. Jika tetap gagal, task dibatalkan/dilewati seperti sebelumnya.
 - **Pagu khusus X (Twitter)**: baris **X (Twitter)** sendiri di Setelan → Pagu per platform (terpisah dari **Lainnya**), dengan kuota jam/hari untuk Follow, Like, Komentar, View, dan Save/Share/Repost. Default aman X: Follow 4/30, Like 5/40, Komentar 2/15, View 15/70, Other 3/25 (jam/hari); plafon 8/60, 10/60, 4/25, 30/150, 6/40. Kuota, pacing, dan riwayat aksi X tidak lagi berbagi hitungan dengan Facebook/Threads/GitHub dll.
 - **Switch per sosial media**: di Setelan → **Sosmed aktif** ada 33 switch per jaringan (Instagram, TikTok, YouTube, Telegram, X/Twitter, Facebook, Threads, LinkedIn, Discord, GitHub, Pinterest, Mastodon, MAX, Reddit, Snapchat, Twitch, Kick, SoundCloud, Spotify, Bluesky, VK, OK, Dzen, Bilibili, Rumble, Clapper, Quora, Likee, Lemon8, Jaco, Kwai, Vimeo, Website) + **Lainnya**, semua default aktif. Jaringan yang dimatikan otomatis dilewati bot untuk semua task (reguler, coba ulang order gagal, preflight login, kuota individual, dan task Premium di-skip/cancel otomatis). Minimal satu jaringan harus aktif; pengaturan terkunci saat bot berjalan/jeda; pengaturan lama (`networks.other=false`) dimigrasikan otomatis.
 - **Jam tidur opsional (WIB)** di Setelan: default nonaktif, rentang default 23:00–04:30 WIB, bisa dicustom; bot menjeda otomatis selama rentang tersebut lalu lanjut sendiri (hitung mundur tampil di popup/dashboard).
@@ -58,7 +58,7 @@ Versi saat ini: **v2.44.4**
 
 ## Riwayat update sejak v2.7.0
 
-Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.44.4**:
+Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai **v2.44.5**:
 
 ### v2.8.0 — v2.8.1: Retry semua tugas gagal
 - Bot menyinkronkan seluruh riwayat tugas berstatus `rejected` dari PR.Social (semua halaman `/api/cabinet/my-tasks/list?src=site&st=rejected`) dan mencoba ulang langsung seperti tombol **Coba lagi** (`POST /api/tasks/{order_id}/start`).
@@ -242,6 +242,13 @@ Ringkasan perubahan dari **v2.7.0** (deteksi penolakan + coba ulang aman) sampai
 - **Dialog native** (`alert`/`confirm`/`prompt`) di tab target dinetralkan lewat injeksi MAIN world sebelum aksi (`confirm → true`, `prompt → nilai default`) agar halaman tidak macet menunggu dialog.
 - **Deteksi pembatasan tidak terlalu sensitif**: pola luas `something went wrong...try/reload`, `try reloading`, `silakan coba lagi`, `muat ulang` dihapus dari `RESTRICTION_PATTERNS`/`detectRestrictionInPage`; error sementara kini ditangani sebagai popup retry, bukan jeda platform 60 menit.
 - **Diuji real-DOM di browser (18 skenario lulus)**: cookie reject/accept, open-in-app, notifikasi, error sementara retry, konfirmasi join Telegram, age gate 18+, onboarding rules + checkbox Discord, login popup tidak disentuh, banner global, share dialog aman dari watcher, pra-aksi → follow sukses, popup notifikasi di tengah aksi → follow tetap sukses, login popup → `needs_login`, error popup → retry sukses, Telegram `tgJoin` dengan popup konfirmasi → sukses.
+
+### v2.44.5: Screenshot full-page & jeda upload 15–20 detik sebelum submit
+- **Screenshot bukti full-page/full-screen**: `captureTargetTab` kini mengambil seluruh halaman lewat `chrome.debugger` (`Page.getLayoutMetrics` + `Page.captureScreenshot` dengan `captureBeyondViewport: true`, dibatasi maks 1920×5200 JPEG kualitas 82) untuk semua bukti (PR.Social, Premium, FoxiGrow, TurboAbonnes, screenshot akun X tambahan). Bila debugger gagal/tidak didukung, fallback memaksimalkan jendela lalu `captureVisibleTab` (dikembalikan ke ukuran semula); validasi gambar kosong dan retake otomatis tetap berlaku.
+- **PR.Social & Premium**: karena upload dan submit menyatu dalam satu POST multipart, bot menunggu **15–20 detik** (abort-aware) setelah screenshot siap sebelum mengirim `/api/tasks/{id}/submit` atau `/api/premium/submit/{tc}`.
+- **FoxiGrow**: setelah `/api/v1/upload/image` sukses, bot menunggu **15–20 detik** sebelum `/quests/{id}/submit` maupun `/submit-step` (termasuk screenshot akun X tambahan).
+- **TurboAbonnes**: `wire.upload('screenshot', ...)` dipisah dari `wire.call('submit')`; setelah upload selesai bot menunggu **15–20 detik** (bisa dibatalkan bila bot dihentikan) lalu submit — berlaku untuk task biasa, jalur timer, dan kirim ulang task ditolak (`historySubmit`).
+- Izin ekstensi baru **`debugger`** di `manifest.json`; reload ekstensi setelah update.
 
 ### v2.44.4: TikTok Like & Komentar — verifikasi stabil, tidak kirim hasil palsu
 - **Like/Favorite TikTok tidak lagi dianggap sukses lewat `apiCheck`**: `ttLike` & `ttFavorite` wajib melihat tombol berubah aktif (`aria-pressed=true` / label Unlike / warna pink baru `rgb(255, 59, 92)` / `#ff3b5c`) dan stabil ±1,8 dtk sebelum status `ok`; UI TikTok bisa berubah optimistis walau server tidak menyimpan. Bila tidak terkonfirmasi → `unconfirmed`, task dibatalkan sebelum dikirim ke PR.Social.
@@ -459,7 +466,7 @@ Repo ini **private**: `https://github.com/fataakromulmuttaqin/tuntasin` (branch 
    - **Dari ekstensi lama:** tombol **Unduh update** di popup juga menghasilkan ZIP `Tuntasin-v<versi>.zip`.
 2. Pastikan folder yang akan dipilih berisi langsung `manifest.json`, `sw.js`, `cs-actions.js`, `popup.html`, folder `icons/`, dan file pendukung lain. Jika hasil ekstrak berlapis (`tuntasin-main/tuntasin-main`), pilih folder paling dalam yang berisi `manifest.json`.
 3. Di browser baru: buka `chrome://extensions` (Edge: `edge://extensions`, Brave: `brave://extensions`) → aktifkan **Developer mode** → klik **Load unpacked** → pilih folder tadi.
-4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.44.4** tanpa tombol **Errors**.
+4. Pastikan kartu ekstensi menampilkan **Tuntasin v2.44.5** tanpa tombol **Errors**.
 5. Login di browser baru ke `https://pr.social` dan semua akun sosial yang akan dipakai (Instagram, TikTok, YouTube, Telegram Web, GitHub/X, dll), lalu tautkan akun tersebut di PR.Social.
 6. Buka popup Tuntasin → tab **Setelan** → atur jaringan aktif, pagu per platform, dan filter reward → klik **Mulai bot**.
 

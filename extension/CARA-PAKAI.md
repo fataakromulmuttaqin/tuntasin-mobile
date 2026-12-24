@@ -1,4 +1,18 @@
-# Tuntasin v2.44.4 - Panduan Lengkap
+# Tuntasin v2.44.5 - Panduan Lengkap
+
+> **Baru di v2.44.5 - Screenshot full-page & jeda upload 15–20 detik sebelum submit:**
+> - **Screenshot bukti penuh**: semua bukti screenshot (PR.Social, Premium, FoxiGrow,
+>   TurboAbonnes) diambil **full-page/full-screen** — bukan potongan viewport. Utamanya
+>   lewat `chrome.debugger` (`Page.captureScreenshot` dengan `captureBeyondViewport`,
+>   maks 1920×5200 JPEG) lalu fallback maximize + `captureVisibleTab`. Validasi gambar
+>   kosong dan retake otomatis tetap berlaku.
+> - **Jeda upload 15–20 detik sebelum submit** di ketiga platform: PR.Social/Premium
+>   (sebelum POST multipart `/submit` karena upload+submit satu request), FoxiGrow
+>   (setelah `/api/v1/upload/image` sebelum `/submit` atau `/submit-step`), dan
+>   TurboAbonnes (setelah `wire.upload` screenshot selesai sebelum `wire.call('submit')`,
+>   termasuk jalur timer dan kirim ulang task ditolak). Jeda bisa dibatalkan saat bot dihentikan.
+> - **Izin ekstensi baru `debugger`**: setelah update, buka `chrome://extensions` lalu
+>   reload ekstensi Tuntasin (atau `./tuntasin update` di versi HP) agar izin aktif.
 
 > **Baru di v2.44.4 - TikTok Like & Komentar: verifikasi stabil, tidak kirim hasil palsu:**
 > - **Like/Favorite TikTok** tidak lagi lolos hanya karena `apiCheck`; tombol harus

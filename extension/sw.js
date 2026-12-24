@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.44.4
+ * Tuntasin - Service Worker (sw.js) v2.44.5
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -2085,7 +2085,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.4';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.5';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2112,7 +2112,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.4';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.5';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2178,7 +2178,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.4';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.5';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
@@ -3120,6 +3120,79 @@ async function inspectScreenshotDataUrl(dataUrl) {
   }
 }
 
+const CAPTURE_FULL_MAX_WIDTH = 1920;
+const CAPTURE_FULL_MAX_HEIGHT = 5200;
+const CAPTURE_FULL_QUALITY = 82;
+const PROOF_UPLOAD_WAIT_MIN_MS = 15000;
+const PROOF_UPLOAD_WAIT_MAX_MS = 20000;
+
+async function waitProofUploadSettled(jobId, platformLabel = '') {
+  const ms = randDelay(PROOF_UPLOAD_WAIT_MIN_MS, PROOF_UPLOAD_WAIT_MAX_MS);
+  if (platformLabel) {
+    log(`Menunggu 15–20 dtk agar upload screenshot ${platformLabel} benar-benar selesai sebelum submit...`, 'info');
+  }
+  if (jobId) {
+    await sleepAlive(ms, jobId, 'Menunggu upload bukti selesai');
+    return alive(jobId);
+  }
+  await sleep(ms);
+  return true;
+}
+
+async function captureFullPageViaDebugger(tabId) {
+  const target = { tabId };
+  let attached = false;
+  try {
+    if (!chrome.debugger || !chrome.debugger.attach) return null;
+    await chrome.debugger.attach(target, '1.3');
+    attached = true;
+    const metrics = await chrome.debugger.sendCommand(target, 'Page.getLayoutMetrics');
+    const cs = (metrics && (metrics.cssContentSize || metrics.contentSize)) || {};
+    const vp = (metrics && (metrics.cssLayoutViewport || metrics.layoutViewport)) || {};
+    const rawW = Math.max(1, Math.ceil(Math.max(Number(cs.width) || 0, Number(vp.clientWidth) || 0)));
+    const rawH = Math.max(1, Math.ceil(Math.max(Number(cs.height) || 0, Number(vp.clientHeight) || 0)));
+    const scale = Math.min(1, CAPTURE_FULL_MAX_WIDTH / rawW, CAPTURE_FULL_MAX_HEIGHT / rawH);
+    const res = await chrome.debugger.sendCommand(target, 'Page.captureScreenshot', {
+      format: 'jpeg',
+      quality: CAPTURE_FULL_QUALITY,
+      fromSurface: true,
+      captureBeyondViewport: true,
+      clip: { x: 0, y: 0, width: rawW, height: rawH, scale },
+    });
+    if (!res || !res.data) return null;
+    return `data:image/jpeg;base64,${res.data}`;
+  } catch (e) {
+    return null;
+  } finally {
+    if (attached) {
+      try { await chrome.debugger.detach(target); } catch {}
+    }
+  }
+}
+
+async function captureVisibleFullWindow(tab, tabId) {
+  let prevState = '';
+  let maximized = false;
+  try {
+    const win = await chrome.windows.get(tab.windowId).catch(() => null);
+    prevState = (win && win.state) || '';
+    if (prevState && prevState !== 'maximized' && prevState !== 'fullscreen') {
+      try {
+        await chrome.windows.update(tab.windowId, { state: 'maximized' });
+        maximized = true;
+        await sleep(400);
+        await chrome.tabs.update(tabId, { active: true });
+        await sleep(250);
+      } catch { maximized = false; }
+    }
+    return await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 82 });
+  } finally {
+    if (maximized) {
+      try { await chrome.windows.update(tab.windowId, { state: prevState || 'normal' }); } catch {}
+    }
+  }
+}
+
 async function captureTargetTab(tabId) {
   let lastReason = '';
   for (let attempt = 1; attempt <= CAPTURE_MAX_ATTEMPTS; attempt++) {
@@ -3129,13 +3202,29 @@ async function captureTargetTab(tabId) {
       await chrome.windows.update(tab.windowId, { focused: true });
       await chrome.tabs.update(tabId, { active: true });
       await sleep(attempt === 1 ? 900 : randDelay(900, 1500));
-      const dataUrl = await chrome.tabs.captureVisibleTab(tab.windowId, { format: 'jpeg', quality: 82 });
-      const check = await inspectScreenshotDataUrl(dataUrl);
+      let dataUrl = await captureFullPageViaDebugger(tabId);
+      let mode = 'full-page';
+      if (!dataUrl) {
+        mode = 'visible';
+        dataUrl = await captureVisibleFullWindow(tab, tabId);
+      }
+      let check = await inspectScreenshotDataUrl(dataUrl);
       if (check && check.ok) {
         if (attempt > 1) log(`Screenshot target berhasil diambil setelah retake (percobaan ${attempt}/${CAPTURE_MAX_ATTEMPTS}).`, 'info');
         return dataUrl;
       }
-      lastReason = (check && check.reason) || 'gambar tidak valid';
+      if (mode === 'full-page') {
+        lastReason = (check && check.reason) || 'gambar full-page tidak valid';
+        const fallback = await captureVisibleFullWindow(tab, tabId);
+        const fallbackCheck = await inspectScreenshotDataUrl(fallback);
+        if (fallbackCheck && fallbackCheck.ok) {
+          log(`Screenshot full-page tidak valid (${lastReason}) — memakai tangkapan layar penuh sebagai fallback.`, 'warn');
+          return fallback;
+        }
+        lastReason = (fallbackCheck && fallbackCheck.reason) || lastReason;
+      } else {
+        lastReason = (check && check.reason) || 'gambar tidak valid';
+      }
     } catch (e) {
       lastReason = e && e.message ? e.message : String(e);
     }
@@ -4503,6 +4592,10 @@ async function processTask(task, row, resumed, id) {
     STATE.phase = 'clicking_check';
     if (STATE.currentTask) STATE.currentTask.stage = 'uploading';
     broadcastState();
+    if (!(await waitProofUploadSettled(id, 'PR.Social')) || isAborted()) {
+      await cleanup({ cancel: false });
+      return;
+    }
 
     let uploadRes = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -6570,6 +6663,11 @@ async function processPremiumTask(row, plan, id) {
     STATE.phase = 'clicking_check';
     if (STATE.currentTask && String(STATE.currentTask.id) === orderId) STATE.currentTask.stage = 'uploading';
     broadcastState();
+    if (!(await waitProofUploadSettled(id, 'PR.Social Premium')) || isAborted()) {
+      if (STATE.currentTask && String(STATE.currentTask.id) === orderId) STATE.currentTask = null;
+      broadcastState();
+      return;
+    }
 
     let uploadRes = null;
     for (let attempt = 0; attempt < 3; attempt++) {
@@ -7528,11 +7626,14 @@ async function foxiAbandon(questId) {
   } catch { return false; }
 }
 
-async function foxiUploadProofImage(dataUrl, questId) {
+async function foxiUploadProofImage(dataUrl, questId, jobId = '') {
   const tabId = await ensureFoxiTab();
   if (!tabId) return '';
   const r = await runInTab(tabId, foxiUploadImageInPage, [{ dataUrl, filename: `foxi_${questId}_${Date.now()}` }]);
-  if (r && r.httpOk && r.data && r.data.success && r.data.url) return String(r.data.url);
+  if (r && r.httpOk && r.data && r.data.success && r.data.url) {
+    if (!(await waitProofUploadSettled(jobId, 'FoxiGrow'))) return '';
+    return String(r.data.url);
+  }
   return '';
 }
 
@@ -8077,7 +8178,7 @@ function foxiXAccountVisibleInPage() {
     return false;
   } catch (e) { return false; }
 }
-async function foxiCaptureXAccountProof(quest) {
+async function foxiCaptureXAccountProof(quest, jobId = '') {
   let tab = null;
   try {
     tab = await chrome.tabs.create({ url: 'https://x.com/home', active: true });
@@ -8089,7 +8190,7 @@ async function foxiCaptureXAccountProof(quest) {
     if (visible === false) { await sleep(1800); visible = await runInTab(tab.id, foxiXAccountVisibleInPage, []); }
     const dataUrl = await captureTargetTab(tab.id);
     if (!dataUrl) return '';
-    return await foxiUploadProofImage(dataUrl, `xaccount_${quest && quest.id ? quest.id : 'quest'}`);
+    return await foxiUploadProofImage(dataUrl, `xaccount_${quest && quest.id ? quest.id : 'quest'}`, jobId);
   } catch (e) {
     return '';
   } finally {
@@ -8097,7 +8198,7 @@ async function foxiCaptureXAccountProof(quest) {
   }
 }
 
-async function foxiCollectProof(meta, quest, targetUrl) {
+async function foxiCollectProof(meta, quest, targetUrl, jobId = '') {
   const out = { proofImages: [], proofField: '', tweetLink: '', error: '' };
   const tabId = STATE.targetTabId;
   let xAccountVisible = true;
@@ -8118,11 +8219,11 @@ async function foxiCollectProof(meta, quest, targetUrl) {
     const dataUrl = await captureTargetTab(tabId);
     if (!dataUrl) out.error = 'screenshot bukti gagal diambil';
     else {
-      const url = await foxiUploadProofImage(dataUrl, String(quest.id || 'quest'));
+      const url = await foxiUploadProofImage(dataUrl, String(quest.id || 'quest'), jobId);
       if (url) {
         out.proofImages = [url];
         if (meta.net === 'twitter' && !xAccountVisible) {
-          const accUrl = await foxiCaptureXAccountProof(quest);
+          const accUrl = await foxiCaptureXAccountProof(quest, jobId);
           if (accUrl) out.proofImages.push(accUrl);
           else foxiLog('Screenshot bukti akun X tambahan gagal dibuat (username mungkin tidak terlihat di bukti).', 'warn');
         }
@@ -8172,7 +8273,7 @@ async function foxiSubmitLoop(quest, meta, opts) {
     const needProofFirst = !!meta.requiresProof && !proofBuilt;
     if (needProofFirst) {
       proofBuilt = true;
-      const info = await foxiCollectProof(meta, quest, targetUrl);
+      const info = await foxiCollectProof(meta, quest, targetUrl, jobId);
       if (info.proofImages.length) proofImages = info.proofImages;
       proof = foxiBuildProofObj(meta, Object.assign({}, info, proofBase || {}));
       if (info.error) foxiLog(`Bukti "${meta.label}": ${info.error}`, 'warn');
@@ -8204,7 +8305,7 @@ async function foxiSubmitLoop(quest, meta, opts) {
     if (cls === 'need_proof' || (cls === 'pending' && meta.requiresProof && !proofImages.length)) {
       if (proofImages.length) return { kind: 'pending', data: d, message: msg };
       proofBuilt = true;
-      const info = await foxiCollectProof(meta, quest, targetUrl);
+      const info = await foxiCollectProof(meta, quest, targetUrl, jobId);
       if (info.error) foxiLog(`Bukti "${meta.label}": ${info.error}`, 'warn');
       if (!info.proofImages.length && quest.requiresProofImage) return { kind: 'failed', data: d, message: info.error || msg || 'bukti gambar gagal disiapkan' };
       proofImages = info.proofImages || [];
@@ -8428,7 +8529,7 @@ async function foxiRunMultiStep(quest, meta, opts) {
     } else if (step.proofType === 'IMAGE') {
       const dataUrl = STATE.targetTabId ? await captureTargetTab(STATE.targetTabId) : null;
       if (!dataUrl) { lastRes = { kind: 'failed', message: `screenshot step ${step.i + 1} gagal diambil` }; break; }
-      const upUrl = await foxiUploadProofImage(dataUrl, `${quest.id}_s${step.i}`);
+      const upUrl = await foxiUploadProofImage(dataUrl, `${quest.id}_s${step.i}`, jobId);
       if (!upUrl) { lastRes = { kind: 'failed', message: `upload bukti step ${step.i + 1} gagal` }; break; }
       proofBody.proofImages = [upUrl];
       proofBody.proofImage = upUrl;
@@ -9289,6 +9390,18 @@ async function turboInPageOp(args = {}) {
   if (args.op === 'check') { try { await wire.call(String(args.method || 'checkFollow')); } catch (e) { return { ok: false, error: String(e) }; } await sleep(550); return scanDesk(); }
   if (args.op === 'cancel') { try { await wire.call('cancel'); } catch (e) { return { ok: false, error: String(e) }; } await sleep(450); return scanDesk(); }
   if (args.op === 'report') { try { await wire.call('report'); } catch (e) { return { ok: false, error: String(e) }; } await sleep(450); return scanDesk(); }
+  if (args.op === 'uploadProof') {
+    try {
+      const blob = await (await fetch(args.screenshotDataUrl)).blob();
+      const file = new File([blob], args.filename || 'screenshot.jpg', { type: blob.type || 'image/jpeg' });
+      await new Promise((resolve, reject) => {
+        let done = false;
+        const t = setTimeout(() => { if (!done) { done = true; reject(new Error('upload timeout')); } }, 20000);
+        wire.upload('screenshot', file, () => { if (!done) { done = true; clearTimeout(t); resolve(); } }, (err) => { if (!done) { done = true; clearTimeout(t); reject(new Error(String((err && (err.message || err)) || 'upload gagal'))); } }, () => {});
+      });
+      return { ok: true };
+    } catch (e) { return { ok: false, error: String((e && (e.message || e)) || e) }; }
+  }
   if (args.op === 'submit') {
     try {
       if (args.screenshotDataUrl) {
@@ -9370,6 +9483,16 @@ async function runInTabMain(tabId, func, args = []) {
 async function turboRunOp(tabId, op, extra = {}) {
   if (!tabId) return null;
   return await runInTabMain(tabId, turboInPageOp, [{ op, ...extra }]);
+}
+
+async function turboSubmitProofWithUpload(tabId, extra, jobId) {
+  const up = await turboRunOp(tabId, 'uploadProof', {
+    screenshotDataUrl: extra.screenshotDataUrl,
+    filename: extra.filename,
+  });
+  if (!up || !up.ok) return { ok: false, error: (up && up.error) || 'upload screenshot gagal' };
+  if (!(await waitProofUploadSettled(jobId, 'TurboAbonnes')) || !alive(jobId)) return null;
+  return await turboRunOp(tabId, 'submit', { proofLink: extra.proofLink });
 }
 
 async function turboEnsureTasksTab() {
@@ -9553,6 +9676,7 @@ async function turboHandleHistoryPending(id) {
       }
       await closeTargetTab();
       if (!screenshotUrl) { turboHistoryTried[item.id] = now(); continue; }
+      if (!(await waitProofUploadSettled(id, 'TurboAbonnes')) || !alive(id)) break;
       const sub = await turboRunOp(histTabId, 'historySubmit', {
         action: item.action, token: item.token, screenshotDataUrl: screenshotUrl, filename: `turbo_history_${item.id}_${Date.now()}.jpg`,
       });
@@ -9953,11 +10077,12 @@ async function turboProcessTask(info, scan, id) {
         if (STATE.currentTask) { STATE.currentTask.stage = 'uploading'; }
         broadcastState();
         const proofLink = (info.copyBlocks && info.copyBlocks.length && info.action === 'comment') ? '' : info.targetUrl;
-        submitScan = await turboRunOp(turboTabId, 'submit', {
+        submitScan = await turboSubmitProofWithUpload(turboTabId, {
           screenshotDataUrl: dataUrl,
           filename: `turbo_${info.id}_${Date.now()}.jpg`,
           proofLink: scan && scan.active && scan.active.hasProofLinkInput ? proofLink : '',
-        });
+        }, id);
+        if (isAborted()) return { ok: false };
         if (!submitScan) { lastAttemptMsg = 'tidak ada respons submit'; await sleepAlive(3000, id, 'Menunggu submit TurboAbonnes'); continue; }
         if (submitScan.ok !== false && turboResultLooksSuccess(submitScan)) { success = true; break; }
         lastAttemptMsg = String(submitScan.error || submitScan.notice || (submitScan.textTail || '').slice(-180) || '').trim();
@@ -9998,11 +10123,12 @@ async function turboProcessTask(info, scan, id) {
             if (!dataUrl) await sleep(randDelay(1600, 2600));
           }
           if (dataUrl) {
-            timerScan = await turboRunOp(turboTabId, 'submit', {
+            timerScan = await turboSubmitProofWithUpload(turboTabId, {
               screenshotDataUrl: dataUrl,
               filename: `turbo_${info.id}_${Date.now()}.jpg`,
               proofLink: '',
-            });
+            }, id);
+            if (isAborted()) return { ok: false };
           }
         }
         if (timerScan && turboResultLooksSuccess(timerScan)) { success = true; break; }
