@@ -3,7 +3,6 @@
 // Berkomunikasi dengan service worker ekstensi Tuntasin di Chromium headless lewat CDP lokal.
 import fs from 'node:fs';
 import path from 'node:path';
-import crypto from 'node:crypto';
 import readline from 'node:readline';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -16,10 +15,8 @@ const ROOTFS = fs.existsSync(ROOTFS_NEW) ? ROOTFS_NEW : ROOTFS_LEGACY;
 const CDP_PORT = Number(process.env.TUNTASIN_CDP_PORT || 9223);
 const CDP = `http://127.0.0.1:${CDP_PORT}`;
 const EXT_GUEST = '/opt/tuntasin/ekstensi-tuntasin';
-const EXT_ID = process.env.TUNTASIN_EXT_ID || (() => {
-  const hex = crypto.createHash('sha256').update(EXT_GUEST).digest('hex').slice(0, 32);
-  return [...hex].map((c) => String.fromCharCode(97 + parseInt(c, 16))).join('');
-})();
+const EXT_PROFILE_DEFAULT = path.join(ROOTFS, 'root/.config/tuntasin-chromium/Default');
+const EXT_URL_RX = /^chrome-extension:\/\/([a-p]{32})\/(sw\.js|license\.html|dashboard\.html|popup\.html|cli\.html)(?:[?#/]|$)/;
 const NO_COLOR = Boolean(process.env.NO_COLOR);
 const paint = (code) => (s) => (NO_COLOR ? String(s) : `\x1b[${code}m${s}\x1b[0m`);
 const bold = paint('1');
@@ -129,7 +126,45 @@ function chromiumProcessRunning() {
   const r = spawnSync('pgrep', ['-f', 'tuntasin-chromium'], { stdio: 'ignore' });
   return r.status === 0;
 }
-function swReady(list) { return Array.isArray(list) && list.some((t) => t.url === `chrome-extension://${EXT_ID}/sw.js`); }
+function extIdFromTargets(list) {
+  if (!Array.isArray(list)) return '';
+  for (const t of list) {
+    const m = EXT_URL_RX.exec(String((t && t.url) || ''));
+    if (m) return m[1];
+  }
+  return '';
+}
+function extIdFromProfile() {
+  try {
+    for (const name of ['Secure Preferences', 'Preferences']) {
+      const f = path.join(EXT_PROFILE_DEFAULT, name);
+      if (!fs.existsSync(f)) continue;
+      const j = JSON.parse(fs.readFileSync(f, 'utf8'));
+      const settings = (j && j.extensions && j.extensions.settings) || {};
+      for (const [id, e] of Object.entries(settings)) {
+        if (!/^[a-p]{32}$/.test(id)) continue;
+        const p = String((e && e.path) || '').replace(/\\/g, '/');
+        if (p === EXT_GUEST || p.endsWith('/ekstensi-tuntasin')) return id;
+      }
+    }
+  } catch {}
+  try {
+    const f = path.join(ROOTFS, 'opt/tuntasin/ext-id');
+    if (fs.existsSync(f)) {
+      const id = fs.readFileSync(f, 'utf8').trim();
+      if (/^[a-p]{32}$/.test(id)) return id;
+    }
+  } catch {}
+  return '';
+}
+function resolveExtId(list) {
+  const fromTargets = extIdFromTargets(list);
+  if (fromTargets) return fromTargets;
+  const envId = String(process.env.TUNTASIN_EXT_ID || '').trim();
+  if (/^[a-p]{32}$/.test(envId)) return envId;
+  return extIdFromProfile();
+}
+function swReady(list) { return Boolean(extIdFromTargets(list)); }
 
 async function withBridge(fn) {
   if (typeof WebSocket === 'undefined') {
@@ -137,11 +172,17 @@ async function withBridge(fn) {
   }
   const list = await cdpList();
   if (!list) throw new BridgeError('not_running');
-  if (!swReady(list)) throw new BridgeError('wrong_ext');
-  let target = list.find((t) => t.type === 'page' && String(t.url || '').startsWith(`chrome-extension://${EXT_ID}/cli.html`));
+  const extId = resolveExtId(list);
+  if (!extId) throw new BridgeError('wrong_ext');
+  let target = list.find((t) => t.type === 'page' && String(t.url || '').startsWith(`chrome-extension://${extId}/cli.html`));
   if (!target) {
-    target = await fetchJson(`${CDP}/json/new?${encodeURIComponent(`chrome-extension://${EXT_ID}/cli.html`)}`, { method: 'PUT' });
+    try {
+      target = await fetchJson(`${CDP}/json/new?${encodeURIComponent(`chrome-extension://${extId}/cli.html`)}`, { method: 'PUT' });
+    } catch {
+      throw new BridgeError('not_loaded', 'Gagal membuka halaman jembatan CLI di ekstensi Tuntasin.');
+    }
   }
+  if (!target || !target.webSocketDebuggerUrl) throw new BridgeError('not_loaded', 'Halaman jembatan CLI ekstensi Tuntasin tidak bisa dibuka.');
   const ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => {
     ws.onopen = () => resolve();
@@ -171,6 +212,23 @@ async function withBridge(fn) {
     return v.res;
   };
   await send('Runtime.enable');
+  // Pastikan halaman cli.html benar-benar halaman ekstensi (bukan halaman error
+  // "blocked by Chromium" / ERR_BLOCKED_BY_CLIENT karena ID ekstensi tidak cocok).
+  let pageReady = false;
+  for (let i = 0; i < 40; i++) {
+    try {
+      const probe = await send('Runtime.evaluate', {
+        expression: "(() => { try { return Boolean(typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.id); } catch (e) { return false; } })()",
+        returnByValue: true,
+      });
+      if (probe && probe.result && probe.result.value === true) { pageReady = true; break; }
+    } catch {}
+    await sleep(250);
+  }
+  if (!pageReady) {
+    try { ws.close(); } catch {}
+    throw new BridgeError('not_loaded', 'Halaman ekstensi Tuntasin tidak termuat di Chromium (chrome.runtime tidak tersedia).');
+  }
   try {
     return await fn(callExt);
   } finally {
@@ -181,7 +239,16 @@ async function withBridge(fn) {
 async function ensureBridge({ quiet = false } = {}) {
   let list = await cdpList();
   if (list && swReady(list)) return;
-  if (chromiumProcessRunning() || list) {
+  if (list) {
+    // Chromium sudah jalan & CDP merespons; beri waktu ekstensi selesai dimuat sebelum menyerah.
+    for (let i = 0; i < 40; i++) {
+      await sleep(300);
+      list = await cdpList();
+      if (list && swReady(list)) return;
+    }
+    throw new BridgeError('not_loaded', `Chromium berjalan di port ${CDP_PORT} tetapi ekstensi Tuntasin tidak terdeteksi termuat.`);
+  }
+  if (chromiumProcessRunning()) {
     throw new BridgeError('headful', 'Chromium Tuntasin sedang berjalan TANPA koneksi CLI (mode layar/X11).\n  Hentikan dulu : bash stop.sh   (atau: ./tuntasin off)\n  Lalu jalankan : ./tuntasin start');
   }
   if (!fs.existsSync(path.join(ROOTFS, 'opt/tuntasin/ekstensi-tuntasin/manifest.json'))) {
@@ -193,12 +260,12 @@ async function ensureBridge({ quiet = false } = {}) {
     const out = `${r.stdout || ''}${r.stderr || ''}`.trim();
     throw new Error('Gagal menjalankan start-bg.sh' + (out ? `:\n${out}` : ''));
   }
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 120; i++) {
     list = await cdpList();
     if (list && swReady(list)) return;
     await sleep(300);
   }
-  throw new Error(`Chromium headless tidak merespons CDP di port ${CDP_PORT}. Cek log: ${PREFIX}/tmp/tuntasin-bg.log`);
+  throw new Error(`Chromium headless belum siap di port ${CDP_PORT}${list ? ' (CDP merespons, tetapi ekstensi Tuntasin tidak terdeteksi termuat)' : ''}. Cek log: ${PREFIX}/tmp/tuntasin-bg.log`);
 }
 
 function handleBridgeError(e) {
@@ -208,7 +275,14 @@ function handleBridgeError(e) {
       return 1;
     }
     if (e.code === 'wrong_ext') {
-      console.error(red('Port CLI terhubung ke Chromium lain / ekstensi tidak cocok.') + ' Hentikan lalu jalankan ulang: bash stop.sh && ./tuntasin start');
+      console.error(red('Ekstensi Tuntasin tidak ditemukan di Chromium.') + ' Hentikan lalu jalankan ulang: bash stop.sh && ./tuntasin start');
+      return 1;
+    }
+    if (e.code === 'not_loaded') {
+      console.error(red('Ekstensi Tuntasin tidak termuat di Chromium.'));
+      if (e.message) console.error(dim('  ' + e.message));
+      console.error(dim(`  Cek log headless: ${PREFIX}/tmp/tuntasin-bg.log`));
+      console.error(dim('  Coba: bash stop.sh && bash start.sh (mode layar) — pastikan ekstensi muncul di chrome://extensions — lalu ./tuntasin start'));
       return 1;
     }
     if (e.code === 'headful') { console.error(red(e.message)); return 1; }
@@ -296,8 +370,11 @@ async function main() {
     add(fs.existsSync(path.join(ROOTFS, 'opt/tuntasin/ekstensi-tuntasin/manifest.json')), 'Ekstensi tersalin di Debian', '/opt/tuntasin/ekstensi-tuntasin');
     add(fs.existsSync(path.join(ROOTFS, 'opt/tuntasin/launch-chromium-bg.sh')), 'Launcher headless ada di Debian');
     const list = await cdpList();
-    add(Boolean(list && swReady(list)), 'Chromium headless + CDP :' + CDP_PORT, list ? (swReady(list) ? 'service worker siap' : 'terhubung tapi ekstensi tidak cocok') : 'belum berjalan');
-    add(!chromiumProcessRunning() || Boolean(list && swReady(list)), 'Tidak ada mode layar yang mengunci profil', chromiumProcessRunning() && !(list && swReady(list)) ? 'mode layar aktif — jalankan bash stop.sh' : 'ok');
+    const liveExtId = extIdFromTargets(list);
+    const headlessReady = Boolean(list && swReady(list));
+    add(Boolean(list), 'Chromium headless + CDP :' + CDP_PORT, list ? 'CDP merespons' : 'belum berjalan');
+    add(Boolean(liveExtId), 'Ekstensi Tuntasin termuat di Chromium', liveExtId ? ('ID ' + liveExtId) : (list ? 'belum terdeteksi — cek log headless' : 'belum berjalan'));
+    add(!chromiumProcessRunning() || headlessReady, 'Tidak ada mode layar yang mengunci profil', chromiumProcessRunning() && !headlessReady ? (list ? 'Chromium headless jalan tetapi ekstensi belum termuat' : 'mode layar aktif — jalankan bash stop.sh') : 'ok');
     console.log(checks.join('\n'));
     return checks.some((c) => c.includes('✘')) ? 1 : 0;
   }

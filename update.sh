@@ -36,8 +36,6 @@ mv "${ROOTFS}${EXT_DST}.new" "${ROOTFS}${EXT_DST}"
 cp "${REPO_DIR}/launch-chromium.sh" "${ROOTFS}${EXT_DST_DIR}/launch-chromium.sh"
 cp "${REPO_DIR}/launch-chromium-bg.sh" "${ROOTFS}${EXT_DST_DIR}/launch-chromium-bg.sh"
 
-EXT_ID="$(printf '%s' "${EXT_DST}" | sha256sum | cut -c1-32 | tr '0123456789abcdef' 'abcdefghijklmnop')"
-printf '%s' "${EXT_ID}" > "${ROOTFS}${EXT_DST_DIR}/ext-id"
-
+# ID ekstensi dideteksi otomatis oleh launcher/CLI dari Chromium (tidak dihitung dari path).
 echo "Selesai. Versi ekstensi sekarang: $(grep -o '"version"[^,]*' "${EXT_SRC}/manifest.json" | head -1)"
 echo "Kalau Chromium sedang berjalan: jalankan 'bash stop.sh' lalu 'bash start-bg.sh' (atau 'bash start.sh') lagi."

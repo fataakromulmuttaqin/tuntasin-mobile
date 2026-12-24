@@ -110,14 +110,11 @@ cp "${REPO_DIR}/launch-chromium.sh" "${ROOTFS}${EXT_DST_DIR}/launch-chromium.sh"
 cp "${REPO_DIR}/launch-chromium-bg.sh" "${ROOTFS}${EXT_DST_DIR}/launch-chromium-bg.sh"
 chmod +x "${ROOTFS}${EXT_DST_DIR}/launch-chromium.sh" "${ROOTFS}${EXT_DST_DIR}/launch-chromium-bg.sh" 2>/dev/null || true
 
-# Hitung extension ID Chromium untuk path unpacked /opt/tuntasin/ekstensi-tuntasin
-EXT_ID="$(printf '%s' "${EXT_DST}" | sha256sum | cut -c1-32 | tr '0123456789abcdef' 'abcdefghijklmnop')"
-printf '%s' "${EXT_ID}" > "${ROOTFS}${EXT_DST_DIR}/ext-id"
-
+# Catatan: ID ekstensi TIDAK dihitung manual di sini — launcher & CLI mendeteksi ID asli
+# dari Chromium yang sedang berjalan (CDP), jadi tidak ada tab chrome-extension:// salah ID.
 cat <<EOF
 
 Selesai. Ekstensi Tuntasin disalin ke dalam Debian: ${EXT_DST}
-Extension ID (perkiraan): ${EXT_ID}
 
 Langkah berikutnya (WAJIB - versi CLI):
   1. Pasang aplikasi Termux:X11 (APK dari F-Droid/GitHub) & matikan optimasi baterai Termux/Termux:X11.

@@ -119,9 +119,15 @@ sudah mencakup semuanya.
 - **Sesi akun sosial habis / login diminta ulang**: `./tuntasin login` → login ulang di jendela Termux:X11 →
   tutup jendela → `./tuntasin start`.
 - **CLI error `WebSocket` / Node terlalu lama**: `pkg install nodejs` (butuh Node 22+).
-- **Headless: ekstensi tidak termuat**: cek `${PREFIX}/tmp/tuntasin-bg.log`; sebagian build Chromium membatasi
-  `--load-extension` di headless — jalankan mode layar `bash start.sh` sekali dan pastikan ekstensi ada di
-  `chrome://extensions` (Load unpacked → `/opt/tuntasin/ekstensi-tuntasin`).
+- **Halaman `chrome-extension://... is blocked` / `This page has been blocked by Chromium` (`ERR_BLOCKED_BY_CLIENT`) saat `bash start.sh`**: itu tab Dashboard/Popup yang dibuka memakai Extension ID tebakan dari path; Chromium di proot/HP bisa memakai ID berbeda. Launcher & CLI terbaru mendeteksi ID ekstensi asli dari Chromium (CDP), jadi tab dibuka dengan ID yang benar. Update file mobile lalu jalankan ulang:
+  ```bash
+  cd ~/tuntasin-hp
+  git pull --ff-only          # atau: ./tuntasin update
+  bash stop.sh
+  bash start.sh               # mode layar: tab Dashboard & Popup harus terbuka normal
+  ```
+  Jika tetap muncul peringatan `ekstensi Tuntasin belum terdeteksi termuat`: di jendela Chromium buka `chrome://extensions` → aktifkan **Developer mode** → **Load unpacked** → pilih `/opt/tuntasin/ekstensi-tuntasin`, lalu tutup jendela dan jalankan `./tuntasin start`.
+- **Headless: ekstensi tidak termuat**: cek `${PREFIX}/tmp/tuntasin-bg.log`; `./tuntasin doctor` menampilkan ID ekstensi asli yang terdeteksi. Sebagian build Chromium membatasi `--load-extension` di headless — jalankan mode layar `bash start.sh` sekali dan pastikan ekstensi ada di `chrome://extensions` (Load unpacked → `/opt/tuntasin/ekstensi-tuntasin`).
 - **Headless: screenshot bukti / captcha sering gagal**: `captureVisibleTab` & Cloudflare Turnstile di headless
   belum tentu selancar mode layar; bila sering gagal, pakai mode layar dulu (`bash start.sh`) untuk sementara.
 - **Error `rootfs proot-distro tidak ditemukan`**: `proot-distro` versi baru (≥5.x) menyimpan Debian di `.../proot-distro/containers/debian/rootfs` (versi lama: `.../installed-rootfs/debian`). Skrip terbaru sudah mendeteksi keduanya; pastikan repo sudah ter-update:
