@@ -333,7 +333,7 @@
     if (hasRateLimitDialog()) return { status: 'rate_limited', detail: 'dialog limit Instagram' };
     const scope = document.querySelector('main') || document.body;
     const followRx = /^(follow|follow back|ikuti|ikuti balik)$/;
-    const stateRx = /^(following|requested|mengikuti|diminta)$/;
+    const stateRx = /^(following|requested|mengikuti|diminta|friends|teman)$/;
     await waitFor(() => igTopButton(scope, followRx) || igTopButton(scope, stateRx), 8000);
     const stateBtn = igTopButton(scope, stateRx);
     const followBtn = igTopButton(scope, followRx);

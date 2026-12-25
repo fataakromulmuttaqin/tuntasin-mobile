@@ -1,6 +1,18 @@
-# Tuntasin v2.44.5 - Panduan Lengkap
+# Tuntasin v2.44.6 - Panduan Lengkap
 
-> **Baru di v2.44.5 - Screenshot full-page & jeda upload 15–20 detik sebelum submit:**
+> **Baru di v2.44.6 - Kurangi task IG/TikTok batal karena gangguan sesaat:**
+> - **Upload bukti PR.Social & Premium**: tiap percobaan dibatasi 40 dtk; bila gagal
+>   jaringan (`Failed to fetch`/HTTP_0/timeout) bot mencoba ulang hingga **4x** dengan
+>   jeda 2,5/6/12 dtk, dan tab PR.Social disegarkan setelah 2x gagal agar koneksi macet
+>   tidak langsung membatalkan task yang komentarnya sudah terlanjur dikirim.
+> - **Follow Instagram/TikTok**: bila tombol Follow tidak ditemukan, profil dimuat ulang
+>   sekali lalu aksi dicoba lagi sebelum task dibatalkan. Tombol IG berstatus
+>   `Friends`/`Teman` dianggap sudah follow (bukan `not_found`).
+> - **Follow TikTok dibatasi**: bila UI menampilkan `Following` tetapi server TikTok
+>   menyimpan relation 0, aksi follow TikTok langsung dijeda 60 menit (bertingkat
+>   3j/6j) agar task sejenis tidak diambil lalu dibatalkan berulang.
+
+> **v2.44.5 - Screenshot full-page & jeda upload 15–20 detik sebelum submit:**
 > - **Screenshot bukti penuh**: semua bukti screenshot (PR.Social, Premium, FoxiGrow,
 >   TurboAbonnes) diambil **full-page/full-screen** — bukan potongan viewport. Utamanya
 >   lewat `chrome.debugger` (`Page.captureScreenshot` dengan `captureBeyondViewport`,

@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.44.5
+ * Tuntasin - Service Worker (sw.js) v2.44.6
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -2085,7 +2085,7 @@ async function loadUpdateConfig() {
 }
 
 function buildUpdateView() {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.5';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.6';
   if (cachedUpdateInfo) {
     return {
       ...cachedUpdateInfo,
@@ -2112,7 +2112,7 @@ function buildUpdateView() {
 }
 
 function makeUpdateError(message) {
-  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.5';
+  const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.6';
   const cfg = updateConfig || UPDATE_DEFAULT_REPO;
   const hasRepo = !!(cfg.owner && cfg.repo);
   return {
@@ -2178,7 +2178,7 @@ async function fetchUpdateMeta() {
 async function checkForUpdate({ reason = 'manual', silent = false } = {}) {
   if (updateRequestInFlight) return updateRequestInFlight;
   const task = (async () => {
-    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.5';
+    const currentVersion = chrome.runtime?.getManifest?.().version || '2.44.6';
     const checkedAt = now();
     try {
       const { cfg, meta, latestVersion } = await fetchUpdateMeta();
@@ -2800,6 +2800,9 @@ async function fetchFeedRowsInPage() {
 }
 
 async function submitProofInPage(params) {
+  const ac = new AbortController();
+  const timeoutMs = Math.max(10000, Number(params.timeoutMs) || 40000);
+  const timer = setTimeout(() => { try { ac.abort(); } catch {} }, timeoutMs);
   try {
     const blobRes = await fetch(params.dataUrl);
     const blob = await blobRes.blob();
@@ -2807,19 +2810,24 @@ async function submitProofInPage(params) {
     const fd = new FormData();
     fd.append('screenshot', file, file.name);
     const res = await fetch('/api/tasks/' + encodeURIComponent(params.orderId) + '/submit', {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store', body: fd,
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', body: fd, signal: ac.signal,
     });
     const text = await res.text();
     let data = null;
     try { data = JSON.parse(text); } catch {}
     return { httpOk: res.ok, status: res.status, data, rawText: data ? '' : text.slice(0, 200) };
   } catch (e) {
-    return { httpOk: false, status: 0, data: null, error: String((e && e.message) || e) };
+    return { httpOk: false, status: 0, data: null, error: e && e.name === 'AbortError' ? `timeout ${timeoutMs}ms` : String((e && e.message) || e) };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 // Upload bukti task Premium memakai field multipart "screenshots" ke /api/premium/submit/{tc}.
 async function submitPremiumProofInPage(params) {
+  const ac = new AbortController();
+  const timeoutMs = Math.max(10000, Number(params.timeoutMs) || 40000);
+  const timer = setTimeout(() => { try { ac.abort(); } catch {} }, timeoutMs);
   try {
     const blobRes = await fetch(params.dataUrl);
     const blob = await blobRes.blob();
@@ -2827,14 +2835,16 @@ async function submitPremiumProofInPage(params) {
     const fd = new FormData();
     fd.append('screenshots', file, file.name);
     const res = await fetch('/api/premium/submit/' + encodeURIComponent(params.tc), {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store', body: fd,
+      method: 'POST', credentials: 'same-origin', cache: 'no-store', body: fd, signal: ac.signal,
     });
     const text = await res.text();
     let data = null;
     try { data = JSON.parse(text); } catch {}
     return { httpOk: res.ok, status: res.status, data, rawText: data ? '' : text.slice(0, 200) };
   } catch (e) {
-    return { httpOk: false, status: 0, data: null, error: String((e && e.message) || e) };
+    return { httpOk: false, status: 0, data: null, error: e && e.name === 'AbortError' ? `timeout ${timeoutMs}ms` : String((e && e.message) || e) };
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -3731,6 +3741,34 @@ function recordActionFailure(net, action, status = 'failed', detail = '') {
   telegramEvent(`⏸️ <b>Jeda otomatis</b>\n${telegramHtml(msg)}`);
 }
 
+// Paksa breaker aksi aktif sekarang (mis. TikTok menampilkan Following palsu = akun dibatasi/limit follow)
+// agar task sejenis tidak terus diambil lalu dibatalkan satu per satu.
+function forceActionBreaker(net, action, reason = '') {
+  const netKey = canonicalNetKey(net) || 'other';
+  const actKey = handlerKind(action) || String(action || '').toLowerCase();
+  const k = `${netKey}:${actKey}`;
+  const ts = now();
+  pruneActionBreakers();
+  const prev = actionBreakerUntil[k];
+  const trips = prev ? Math.min(2, Number(prev.trips) || 0) : 0;
+  const mins = [60, 180, 360][trips];
+  actionBreakerUntil[k] = {
+    until: ts + mins * 60000,
+    trips: trips + 1,
+    lastTripAt: ts,
+    reason: String(reason || '').slice(0, 160),
+    count: ACTION_BREAKER_THRESHOLD,
+  };
+  delete actionFailStreak[k];
+  put({ actionBreakerUntil }).catch(() => {});
+  const label = `${platformName(netKey)} ${actKey}`;
+  const msg = `Aksi ${label} dijeda ${mins} menit: ${reason || 'pembatasan akun terdeteksi'} — task lain tetap jalan.`;
+  log(msg, 'warn');
+  notify('breaker_' + k.replace(/[^a-z0-9]+/gi, '_') + '_' + Math.floor(ts / 600000), `Tuntasin: ${platformName(netKey)} ${actKey} Dijeda`, msg);
+  telegramEvent(`⏸️ <b>Jeda otomatis</b>\n${telegramHtml(msg)}`);
+  return mins;
+}
+
 // ─── Circuit Breaker Penolakan Komentar (dari PR.Social rejected orders) ─────
 // Komentar yang "tidak dapat dikonfirmasi PR.Social" bukan kegagalan UI; kalau beruntun
 // di satu platform, hentikan sementara semua aksi komentar di platform itu (6 jam lalu 12 jam).
@@ -4373,6 +4411,23 @@ async function processTask(task, row, resumed, id) {
         }
       }
     }
+    // Tombol Follow bisa gagal ter-render (profil masih skeleton / sesi baru redirect); muat ulang sekali
+    // sebelum membatalkan task agar kegagalan sesaat tidak membuang order.
+    if (alive(id) && !ytWatch && hk === 'follow' && (platform === 'instagram' || platform === 'tiktok')
+        && actionRes?.status === 'not_found') {
+      log(`Tombol Follow ${platformName(platform)} tidak ditemukan — muat ulang profil sekali sebelum batalkan task...`, 'warn');
+      try {
+        await chrome.tabs.update(tab.id, { url: targetUrl });
+        await waitForTabLoad(tab.id, 22000);
+        await sleep(randDelay(1800, 2800));
+        if (alive(id) && !(await isTabErrorPage(tab.id))) {
+          await dismissSafePopups(tab.id);
+          actionRes = await callWithTimeout(() => sendAction(tab.id, params), 240000, { status: 'failed', detail: 'timeout aksi target' });
+        }
+      } catch (e) {
+        log(`Muat ulang profil ${platformName(platform)} gagal: ${e.message}`, 'warn');
+      }
+    }
     // Aksi multi-langkah (mis. GitHub star dari link profil): konten bisa meminta membuka halaman
     // lanjutan dulu (pilih repo -> halaman repo), lalu aksi dijalankan ulang di halaman baru itu.
     let navHops = 0;
@@ -4426,6 +4481,12 @@ async function processTask(task, row, resumed, id) {
       log(`Popup ditangani otomatis: ${actionRes.popups.slice(0, 3).join('; ')}`, 'info');
     }
     log(`Aksi ${platformName(platform)} ${hk}: ${status}${detail ? ' · ' + detail : ''}`, (status === 'ok' || status === 'already') ? 'info' : 'warn');
+    if (platform === 'tiktok' && actionKind(action) === 'follow' && status === 'failed'
+        && /tidak tersimpan di server|dibatasi\/limit follow/i.test(detail)) {
+      if (!isActionBreakerPaused(platform, action)) {
+        forceActionBreaker(platform, action, 'TikTok membatasi follow (tombol Following palsu / relation server 0)');
+      }
+    }
     if (status === 'ok' || status === 'already') recordActionSuccess(platform, action);
     else if (!['needs_login', 'rate_limited', 'needs_manual', 'skipped', 'aborted'].includes(status)) recordActionFailure(platform, action, status, detail);
 
@@ -4598,7 +4659,8 @@ async function processTask(task, row, resumed, id) {
     }
 
     let uploadRes = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const uploadBackoff = [2500, 6000, 12000];
+    for (let attempt = 0; attempt < 4; attempt++) {
       if (isAborted()) { await cleanup({ cancel: false }); return; }
       uploadRes = await submitProof(orderId, dataUrl);
       if (!uploadRes) uploadRes = { httpOk: false, status: 0, data: null, error: 'no_response' };
@@ -4611,9 +4673,23 @@ async function processTask(task, row, resumed, id) {
         continue;
       }
       if (code === 'STATE_CHANGED' || code === 'NOT_ACTIVE') break;
-      if ((uploadRes.status === 0 || uploadRes.status >= 500) && attempt < 1) {
-        log(`Upload bukti gagal (${code || uploadRes.error || uploadRes.status}), mencoba lagi...`, 'warn');
-        await sleepAlive(2500, id, 'Retry upload bukti');
+      if ((uploadRes.status === 0 || uploadRes.status >= 500) && attempt < 3) {
+        const waitMs = uploadBackoff[attempt] || 12000;
+        log(`Upload bukti gagal (${uploadRes.error || code || uploadRes.status}) — mencoba lagi (${attempt + 2}/4) dalam ${Math.round(waitMs / 1000)} dtk...`, 'warn');
+        await sleepAlive(waitMs, id, 'Retry upload bukti');
+        if (isAborted()) { await cleanup({ cancel: false }); return; }
+        // Setelah 2x gagal jaringan, muat ulang tab PR.Social untuk membuang koneksi yang macet.
+        if (attempt >= 1) {
+          try {
+            const prTabId = await ensurePrTab();
+            if (prTabId) {
+              await chrome.tabs.update(prTabId, { url: PR_TASKS_URL });
+              await waitForTabLoad(prTabId, 15000);
+              await sleepAlive(800, id, 'Menyegarkan tab PR.Social');
+            }
+          } catch {}
+          if (isAborted()) { await cleanup({ cancel: false }); return; }
+        }
         continue;
       }
       break;
@@ -6670,15 +6746,22 @@ async function processPremiumTask(row, plan, id) {
     }
 
     let uploadRes = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    const uploadBackoff = [2500, 6000, 12000];
+    for (let attempt = 0; attempt < 4; attempt++) {
       if (isAborted()) { if (STATE.currentTask && String(STATE.currentTask.id) === orderId) STATE.currentTask = null; broadcastState(); return; }
       uploadRes = await submitPremiumProof(tc, orderId, dataUrl);
       if (uploadRes && uploadRes.httpOk && uploadRes.data && uploadRes.data.ok !== false) break;
       const code = (uploadRes?.data && (uploadRes.data.code || uploadRes.data.error)) || '';
       if (['TC_NOT_FOUND', 'NOT_IN_PROGRESS', 'NOT_TRUSTED', 'PREMIUM_OFF'].includes(code)) break;
-      if (attempt < 2) await sleepAlive(2000, id, 'Retry kirim bukti Premium');
+      if (attempt < 3) {
+        const waitMs = uploadBackoff[attempt] || 12000;
+        const errCode = (uploadRes?.data && (uploadRes.data.code || uploadRes.data.error)) || uploadRes?.error || ('HTTP_' + (uploadRes?.status || 0));
+        log(`Upload bukti Premium gagal (${errCode}) — mencoba lagi (${attempt + 2}/4) dalam ${Math.round(waitMs / 1000)} dtk...`, 'warn');
+        await sleepAlive(waitMs, id, 'Retry kirim bukti Premium');
+      }
     }
     const uploadOk = !!(uploadRes && uploadRes.httpOk && uploadRes.data && uploadRes.data.ok !== false);
+    if (isAborted()) { if (STATE.currentTask && String(STATE.currentTask.id) === orderId) STATE.currentTask = null; broadcastState(); return; }
     if (!uploadOk) {
       const upCode = (uploadRes?.data && (uploadRes.data.code || uploadRes.data.error)) || uploadRes?.error || ('HTTP_' + (uploadRes?.status || 0));
       await skipPremiumRow(row, `upload bukti Premium gagal (${upCode})`, PREMIUM_SKIP_TTL);
