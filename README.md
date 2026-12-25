@@ -150,6 +150,20 @@ sudah mencakup semuanya.
   5. **RAM**: Chromium + Debian butuh RAM cukup (6–8 GB disarankan). Tutup aplikasi lain yang berat, pakai mode headless untuk harian, dan restart HP bila RAM sudah penuh.
 
   Catatan: error DBus/udev/UPower (`Failed to connect to the bus ... /run/dbus/system_bus_socket`, `Failed to initialize a udev monitor`) hanya peringatan Chromium di proot dan **bukan** penyebab layar hitam/signal 9.
+- **Overlay `X server stalled` menetap + layar Termux:X11 hitam** (Chromium jalan, CDP aktif, ekstensi termuat, tanpa signal 9): ini watchdog APK **Termux:X11** — server X mengirim heartbeat tiap ±1 detik dan overlay muncul bila heartbeat tidak diterima >3 detik. Bila menetap + hitam, penyebab umumnya Android membekukan proses Termux saat kamu pindah ke aplikasi Termux:X11 (Termux dianggap tidak lagi di layar), bukan bug Chromium/ekstensi. Cek dulu dari sesi Termux baru (jangan tutup sesi `start.sh`):
+  ```bash
+  pgrep -af termux-x11
+  ps -o pid,stat,cmd -p "$(pgrep -f 'termux-x11 :0' | head -n 1)" 2>/dev/null || true
+  tail -n 40 "$PREFIX/tmp/tuntasin-x11.log"
+  ```
+  Proses `termux-x11` yang hilang atau berstatus `T`/`D` berarti dibekukan/dibunuh Android. Urutan perbaikan:
+  1. **Uji cepat**: jalankan Termux dan Termux:X11 dalam **split-screen** (atau Termux mengambang/floating), lalu `bash stop.sh` dan `TUNTASIN_MINIMAL=1 bash start.sh`. Kalau layar muncul normal saat Termux tetap terlihat, penyebabnya memang background freeze.
+  2. **Setelan ROM**: untuk **Termux** dan **Termux:X11** → Baterai → **Tanpa batas**, izinkan **aktivitas background/autostart**, kunci Termux di recent apps, dan jangan swipe Termux saat mode layar jalan. Sebagian ROM (Xiaomi/HyperOS, Oppo/Realme, Vivo, Huawei) tetap membatasi CPU untuk aplikasi yang tidak di layar walau setelan ini sudah diubah.
+  3. **Perbaikan resmi dari Termux:X11 (paling ampuh untuk layar hitam/stalled)**: pasang APK **`termux-x11-sharedUid-release.apk`** dari https://github.com/termux/termux-x11/releases/tag/nightly (tersedia juga `termux-x11-default-release.apk`) sebagai pengganti APK Termux:X11 biasa, dan pakai **Termux dari GitHub Releases** (https://github.com/termux/termux-app/releases), bukan F-Droid/Play. Varian sharedUid berjalan sebagai bagian dari Termux sehingga Android tidak menurunkan prioritas CPU-nya saat Termux:X11 tampil di layar. Varian ini **hanya cocok dengan Termux GitHub** karena F-Droid/Play ditandatangani kunci berbeda.
+     - **Peringatan backup**: berpindah sumber Termux (F-Droid → GitHub) mengharuskan uninstall Termux lebih dulu (signature berbeda), yang **menghapus data Termux** (`/data/data/com.termux`, termasuk home, repo `~/tuntasin-hp`, dan rootfs Debian). Backup dulu file penting ke penyimpanan luar/PC dan siapkan instal ulang (`install.sh`, login akun, aktivasi lisensi). Uninstall APK Termux:X11 saja tidak menghapus data Termux.
+     - Uninstall Termux:X11 lama sebelum memasang varian sharedUid; jangan pasang keduanya bersamaan.
+  4. **Harian**: setelah login/aktivasi selesai, tutup mode layar dan pakai mode headless (`./tuntasin start` / `bash start-bg.sh`) yang tidak bergantung pada Termux:X11.
+  Overlay yang hanya muncul sebentar saat Chromium mulai lalu hilang bukan masalah (X server telat heartbeat karena beban start).
 - **Layar mati / bot berhenti**: matikan optimasi baterai Termux & Termux:X11, izinkan autostart/background
   (Xiaomi/Oppo/Vivo/Samsung), dan jangan swipe-keluar Termux dari daftar aplikasi terbaru.
 - **`./tuntasin status` bilang mesin belum berjalan**: jalankan `./tuntasin start` (otomatis menyalakan mesin).
