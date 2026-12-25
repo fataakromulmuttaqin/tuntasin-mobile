@@ -1,4 +1,17 @@
-# Tuntasin v2.44.6 - Panduan Lengkap
+# Tuntasin v2.44.7 - Panduan Lengkap
+
+> **Baru di v2.44.7 - Mode cepat opsional + prioritas nilai besar:**
+> - **Mode cepat** (tab Setelan, global, default nonaktif): pagu efektif **like & view**
+>   naik otomatis dalam batas aman (Instagram like 16/jam·130/hari, TikTok like 15/jam·130/hari,
+>   view 45/jam·190/hari, X like 8/50 · view 24/110) dan istirahat manusiawi 4–9 mnt menjadi
+>   2–4 mnt (25%: 9–16 mnt → 4–7 mnt). Pagu follow, komentar IG/YouTube (2/jam · 10/hari),
+>   jeda captcha 10–15 dtk, jeda upload 15–20 dtk, screenshot full-page, dan breaker tetap.
+> - **Prioritas nilai besar** (di tiap tab mode; USD untuk PR.Social/FoxiGrow, EUR untuk
+>   TurboAbonnes; default nonaktif, ambang 0.05): task bernominal ≥ ambang dideteksi
+>   (jumlah + total nominal muncul di popup) dan dikerjakan lebih dulu sebelum retry
+>   bernominal kecil. Di TurboAbonnes semua halaman task dipindai dulu agar task bernilai
+>   besar di halaman mana pun tidak terlewat. Kuota, pacing, cooldown, breaker, trap skip,
+>   dan filter reward minimal tetap berlaku.
 
 > **Baru di v2.44.6 - Kurangi task IG/TikTok batal karena gangguan sesaat:**
 > - **Upload bukti PR.Social & Premium**: tiap percobaan dibatasi 40 dtk; bila gagal
@@ -952,6 +965,11 @@ dilewati 30 menit + muncul notifikasi berisi petunjuk. Jaringan lain tetap diker
   View maks 60/jam; Other maks 20/jam.
 - Jeda antar aksi disebar merata sesuai kuota per jam platform (contoh IG Follow 12/jam ≈ 5 menit
   sekali, TikTok Follow 10/jam ≈ 6 menit sekali) dengan variasi acak, bukan burst di awal jam.
+- **Mode cepat** (opsional, tab Setelan) hanya mempercepat **like/view** dalam batas aman di atas
+  dan mempersingkat istirahat manusiawi menjadi 2–4 mnt; pagu follow, komentar IG/YouTube,
+  jeda captcha 10–15 dtk, jeda upload bukti 15–20 dtk, screenshot full-page, dan breaker tidak berubah.
+- **Prioritas nilai besar** (opsional per mode) mendeteksi task dengan nominal ≥ ambang lalu
+  mengerjakannya lebih dulu; tetap melewati kuota, pacing, cooldown, breaker, trap skip, dan filter reward.
 - Jika semua jenis task aktif mencapai batas, bot pause & otomatis lanjut (1 jam atau 24 jam).
 - Batas dari server PR.Social (`HOURLY_LIMIT`, `KIND_DAILY_LIMIT`, `DAILY_LIMIT`, `NETWORK_PAUSED`)
   dihormati: bot menjeda platform/aksi terkait atau seluruh bot sesuai pesan server.
@@ -973,6 +991,9 @@ dilewati 30 menit + muncul notifikasi berisi petunjuk. Jaringan lain tetap diker
   tidak diinginkan → task jaringan itu otomatis dilewati bot (termasuk Premium & coba ulang). Minimal satu
   jaringan harus aktif; terkunci saat bot berjalan/jeda.
 - **Filter reward minimal**: lewati task di bawah nominal tertentu.
+- **Prioritas nilai besar** (opsional, per mode): task dengan nominal ≥ ambang (USD untuk
+  PR.Social/FoxiGrow, EUR untuk TurboAbonnes) dideteksi & didahulukan; jumlah + total nominal
+  terdeteksi tampil di bawah pengaturan ini saat bot berjalan.
 - **Tarik saldo otomatis** (opsional, default **nonaktif**): switch + threshold default **$0.50**.
   Hanya berjalan saat bot aktif; otomatis mendeteksi metode & alamat tersimpan di PR.Social (prioritas
   metode terakhir dipakai → USDT BEP20 → minimum terendah; mendukung USDT BEP20, USDT TON, TRX, GRAM TON,

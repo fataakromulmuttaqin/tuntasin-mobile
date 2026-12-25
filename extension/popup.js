@@ -135,6 +135,8 @@ const inputSleepStart  = document.getElementById('inputSleepStart');
 const inputSleepEnd    = document.getElementById('inputSleepEnd');
 const sleepRange       = document.getElementById('sleepRange');
 const sleepNote        = document.getElementById('sleepNote');
+const toggleFastMode   = document.getElementById('toggleFastMode');
+const fastModeNote     = document.getElementById('fastModeNote');
 
 const sliderMax       = document.getElementById('sliderMax');
 const inputMax        = document.getElementById('inputMax');
@@ -201,6 +203,7 @@ const MODE_SETTINGS = {
     follow: 'toggleFollow', like: 'toggleLike', comment: 'toggleComment', view: 'toggleView', other: 'toggleOther',
     platformTogglesId: 'platformToggles', platformLimitsId: 'platformLimitsList',
     minRewardToggle: 'toggleMinReward', minRewardInput: 'inputMinReward', minRewardRow: 'rewardRow', minRewardBox: 'rewardInputBox',
+    highValueToggle: 'toggleHighValue', highValueInput: 'inputHighValueMin', highValueRow: 'highValueRow', highValueBox: 'highValueInputBox', highValueStat: 'highValueStat',
     autoWithdrawToggle: 'toggleAutoWithdraw', autoWithdrawInput: 'inputAutoWithdrawMin', autoWithdrawRow: 'autoWithdrawRow',
     autoWithdrawInputBox: 'autoWithdrawInputBox', autoWithdrawNote: 'autoWithdrawNote',
   },
@@ -209,6 +212,7 @@ const MODE_SETTINGS = {
     follow: 'foxiToggleFollow', like: 'foxiToggleLike', comment: 'foxiToggleComment', view: 'foxiToggleView', other: 'foxiToggleOther',
     platformTogglesId: 'foxiPlatformToggles', platformLimitsId: 'foxiPlatformLimitsList',
     minRewardToggle: 'foxiToggleMinReward', minRewardInput: 'foxiInputMinReward', minRewardRow: 'foxiRewardRow', minRewardBox: 'foxiRewardInputBox',
+    highValueToggle: 'foxiToggleHighValue', highValueInput: 'foxiInputHighValueMin', highValueRow: 'foxiHighValueRow', highValueBox: 'foxiHighValueInputBox', highValueStat: 'foxiHighValueStat',
     autoWithdrawToggle: 'foxiToggleAutoWithdraw', autoWithdrawInput: 'foxiInputAutoWithdrawMin', autoWithdrawAddress: 'foxiInputAutoWithdrawAddress',
     autoWithdrawRow: 'foxiAutoWithdrawRow', autoWithdrawInputBox: 'foxiAutoWithdrawInputBox', autoWithdrawNote: 'foxiAutoWithdrawNote',
   },
@@ -217,6 +221,7 @@ const MODE_SETTINGS = {
     follow: 'turboToggleFollow', like: 'turboToggleLike', comment: 'turboToggleComment', view: null, other: null,
     platformTogglesId: 'turboPlatformToggles', platformLimitsId: 'turboPlatformLimitsList',
     minRewardToggle: 'turboToggleMinReward', minRewardInput: 'turboInputMinReward', minRewardRow: 'turboRewardRow', minRewardBox: 'turboRewardInputBox',
+    highValueToggle: 'turboToggleHighValue', highValueInput: 'turboInputHighValueMin', highValueRow: 'turboHighValueRow', highValueBox: 'turboHighValueInputBox', highValueStat: 'turboHighValueStat',
     autoWithdrawToggle: 'turboToggleAutoWithdraw', autoWithdrawInput: 'turboInputAutoWithdrawMin', autoWithdrawCode: 'turboInputAutoWithdrawCode',
     autoWithdrawRow: 'turboAutoWithdrawRow', autoWithdrawInputBox: 'turboAutoWithdrawInputBox', autoWithdrawNote: 'turboAutoWithdrawNote',
   },
@@ -510,7 +515,7 @@ function safeHttpUrl(raw) {
 function renderUpdateBanner(upd) {
   latestUpdateInfo = upd || null;
   if (appVersionLabel) {
-    const manifestVer = chrome.runtime.getManifest?.().version || '2.44.6';
+    const manifestVer = chrome.runtime.getManifest?.().version || '2.44.7';
     appVersionLabel.textContent = `v${upd?.currentVersion || manifestVer}`;
   }
   if (!updateBanner) return;
@@ -1152,6 +1157,28 @@ function syncModeAutoWithdraw(modeKey) {
   }
 }
 
+// Statistik deteksi tugas bernilai besar per mode (dari state.highValue).
+function renderHighValueStats(s) {
+  const hvAll = (s && s.highValue) || {};
+  MODE_KEYS.forEach(modeKey => {
+    const cfg = MODE_SETTINGS[modeKey];
+    const el = cfg && cfg.highValueStat ? document.getElementById(cfg.highValueStat) : null;
+    if (!el) return;
+    const tgl = cfg.highValueToggle ? document.getElementById(cfg.highValueToggle) : null;
+    const on = !!(tgl && tgl.checked);
+    const hv = hvAll[modeKey];
+    if (!on) { el.textContent = 'Fitur nonaktif.'; return; }
+    if (!hv || !Number(hv.at)) { el.textContent = 'Menunggu scan pertama…'; return; }
+    const sym = hv.currency === 'EUR' ? '€' : '$';
+    const th = Number(hv.threshold) || 0;
+    const cnt = Number(hv.count) || 0;
+    const tot = Number(hv.total) || 0;
+    el.textContent = cnt > 0
+      ? `Terdeteksi ${cnt} task ≥ ${sym}${th.toFixed(4)} · total ${sym}${tot.toFixed(4)} — diprioritaskan.`
+      : `Belum ada task ≥ ${sym}${th.toFixed(4)} pada scan terakhir.`;
+  });
+}
+
 // ── Render State ──────────────────────────────────────────────────────────────
 function renderState(s) {
   if (!s) return;
@@ -1318,6 +1345,7 @@ function renderState(s) {
   renderFoxiHistory(s);
   renderFoxiReddit(s);
   renderTurboHistory(s);
+  renderHighValueStats(s);
 
   // Recheck My Tasks (khusus PR.Social)
   const rc = s.recheck;
@@ -1384,6 +1412,10 @@ function getModeEls(modeKey) {
     minInput: byId(cfg.minRewardInput),
     minRow: byId(cfg.minRewardRow),
     minBox: byId(cfg.minRewardBox),
+    highValueToggle: byId(cfg.highValueToggle),
+    highValueInput: byId(cfg.highValueInput),
+    highValueRow: byId(cfg.highValueRow),
+    highValueBox: byId(cfg.highValueBox),
   };
 }
 
@@ -1395,6 +1427,24 @@ function syncModeReward(modeKey) {
   els.minRow.classList.toggle('disabled', !on);
   if (els.minBox) els.minBox.classList.toggle('is-disabled', !on);
   els.minInput.disabled = !on || locked;
+}
+
+function syncModeHighValue(modeKey) {
+  const els = getModeEls(modeKey);
+  if (!els.highValueToggle || !els.highValueRow || !els.highValueInput) return;
+  const on = els.highValueToggle.checked;
+  const locked = activeRunning || !!activePauseType;
+  els.highValueRow.classList.toggle('disabled', !on);
+  if (els.highValueBox) els.highValueBox.classList.toggle('is-disabled', !on);
+  els.highValueInput.disabled = !on || locked;
+}
+
+function syncFastModeUi() {
+  if (!fastModeNote || !toggleFastMode) return;
+  const on = !!toggleFastMode.checked;
+  fastModeNote.textContent = on
+    ? 'Aktif — pagu like/view naik otomatis dalam batas aman (IG like 16/jam · TikTok like 15/jam · view 45/jam; X like 8/jam · view 24/jam) dan istirahat manusiawi 2–4 mnt. Pagu follow, komentar IG/YouTube (2/jam · 10/hari), jeda captcha 10–15 dtk, jeda upload bukti 15–20 dtk, screenshot full-page, dan breaker tidak berubah.'
+    : 'Nonaktif — pacing standar (like 12/jam, view 30/jam, istirahat 4–9 mnt). Aktifkan untuk sedikit lebih cepat tanpa mengubah pagu follow/komentar dan jeda keamanan.';
 }
 
 function applyLockState(isLocked, isPaused) {
@@ -1413,7 +1463,7 @@ function applyLockState(isLocked, isPaused) {
   syncAutoWithdrawInputs();
   syncModeAutoWithdraw('foxi');
   syncModeAutoWithdraw('turbo');
-  MODE_KEYS.forEach(k => syncModeReward(k));
+  MODE_KEYS.forEach(k => { syncModeReward(k); syncModeHighValue(k); });
 }
 
 // ── Batas Individual per Platform ────────────────────────────────────────────
@@ -1747,6 +1797,8 @@ function buildModeProfilePayload(modeKey) {
   const prev = modeProfilesUI[modeKey] || {};
   const rawMin = parseFloat(els.minInput?.value);
   const minVal = Number.isFinite(rawMin) && rawMin >= 0 ? Number(rawMin.toFixed(4)) : 0.0019;
+  const rawHigh = parseFloat(els.highValueInput?.value);
+  const highVal = Number.isFinite(rawHigh) && rawHigh >= 0 ? Number(rawHigh.toFixed(4)) : 0.05;
   const payload = {
     maxPerHour: prev.maxPerHour ?? currentMaxHour,
     maxPerDay: prev.maxPerDay ?? currentMaxDay,
@@ -1761,6 +1813,8 @@ function buildModeProfilePayload(modeKey) {
     otherEnabled: els.other ? !!els.other.checked : false,
     minRewardEnabled: !!els.minToggle?.checked,
     minRewardValue: minVal,
+    highValueEnabled: !!els.highValueToggle?.checked,
+    highValueMin: highVal,
     networks: collectPlatformNetworks(modeKey),
     platformLimits: collectPlatformLimits(modeKey) || prev.platformLimits || null,
   };
@@ -1786,6 +1840,7 @@ async function persistModeSettings(modeKey, normalizeInputs = true) {
   if (normalizeInputs) {
     const els = getModeEls(modeKey);
     if (els.minInput) els.minInput.value = payload.minRewardValue.toFixed(4);
+    if (els.highValueInput) els.highValueInput.value = payload.highValueMin.toFixed(4);
     if (modeKey === 'prs' && inputAutoWithdrawMin) inputAutoWithdrawMin.value = clampAutoWithdrawMin(inputAutoWithdrawMin.value).toFixed(2);
     if (modeKey === 'foxi' && foxiInputAutoWithdrawMin) {
       foxiInputAutoWithdrawMin.value = clampFoxiAutoWithdrawMin(foxiInputAutoWithdrawMin.value).toFixed(2);
@@ -1828,6 +1883,7 @@ async function persistGlobalSettings() {
     sleepEnabled: !!toggleSleep?.checked,
     sleepStart: inputSleepStart?.value || '23:00',
     sleepEnd: inputSleepEnd?.value || '04:30',
+    fastModeEnabled: !!toggleFastMode?.checked,
   };
   const res = await send({ type: 'SET_SETTINGS', settings: payload });
   if (res?.ok) {
@@ -1883,6 +1939,8 @@ async function init() {
     if (toggleSleep) toggleSleep.checked = !!legacy.sleepEnabled;
     if (inputSleepStart) inputSleepStart.value = legacy.sleepStart || '23:00';
     if (inputSleepEnd) inputSleepEnd.value = legacy.sleepEnd || '04:30';
+    if (toggleFastMode) toggleFastMode.checked = !!legacy.fastModeEnabled;
+    syncFastModeUi();
     syncSleepInputs();
 
     // Profil tiap mode
@@ -1899,9 +1957,14 @@ async function init() {
       const mi = document.getElementById(cfg.minRewardInput);
       if (mt) mt.checked = !!prof.minRewardEnabled;
       if (mi) mi.value = (Number.isFinite(Number(prof.minRewardValue)) ? Number(prof.minRewardValue) : (modeKey === 'turbo' ? 0.0001 : 0.0019)).toFixed(4);
+      const ht = document.getElementById(cfg.highValueToggle);
+      const hi = document.getElementById(cfg.highValueInput);
+      if (ht) ht.checked = !!prof.highValueEnabled;
+      if (hi) hi.value = (Number.isFinite(Number(prof.highValueMin)) ? Number(prof.highValueMin) : 0.05).toFixed(4);
       renderPlatformToggles(prof.networks || null, modeKey);
       renderPlatformLimits(prof.platformLimits || null, modeKey);
       syncModeReward(modeKey);
+      syncModeHighValue(modeKey);
 
       [cfg.follow, cfg.like, cfg.comment, cfg.view, cfg.other].filter(Boolean).forEach(id => {
         const el = document.getElementById(id);
@@ -1916,6 +1979,11 @@ async function init() {
       if (mi) {
         mi.addEventListener('input', () => scheduleModeSave(modeKey, false));
         mi.addEventListener('change', () => persistModeSettings(modeKey, true));
+      }
+      if (ht) ht.addEventListener('change', () => { syncModeHighValue(modeKey); persistModeSettings(modeKey, false); });
+      if (hi) {
+        hi.addEventListener('input', () => scheduleModeSave(modeKey, false));
+        hi.addEventListener('change', () => persistModeSettings(modeKey, true));
       }
       const plWrap = document.getElementById(cfg.platformLimitsId);
       if (plWrap) {
@@ -1948,6 +2016,7 @@ async function init() {
     if (turboInputAutoWithdrawCode) turboInputAutoWithdrawCode.value = turboProf.autoWithdrawEmailCode || '';
     syncModeAutoWithdraw('turbo');
     applyModeIndicators(enabledInit);
+    if (lastStateForUi) renderHighValueStats(lastStateForUi);
   } else {
     applyModeIndicators({ prs: true, foxi: false, turbo: false });
   }
@@ -1968,6 +2037,7 @@ async function init() {
   toggleSleep?.addEventListener('change', () => { syncSleepInputs(); persistGlobalSettings(); });
   inputSleepStart?.addEventListener('change', () => { syncSleepInputs(); persistGlobalSettings(); });
   inputSleepEnd?.addEventListener('change', () => { syncSleepInputs(); persistGlobalSettings(); });
+  toggleFastMode?.addEventListener('change', () => { syncFastModeUi(); persistGlobalSettings(); });
 
   // Tarik saldo otomatis PR.Social
   toggleAutoWithdraw?.addEventListener('change', () => { syncAutoWithdrawInputs(); persistModeSettings('prs', false); });

@@ -180,6 +180,16 @@
       </div>
 
       <div class="set-block">
+        <div class="set-head"><h2>Prioritas nilai besar</h2><span>opsional</span></div>
+        <div class="set-row" id="highValueRow">
+          <span class="copy"><b>Dahulukan tugas bernilai besar</b><small>Deteksi &amp; pilih task PR.Social dengan nominal ≥ batas ini lebih dulu (USD)</small></span>
+          <span class="money-field" id="highValueInputBox"><i>$</i><input type="number" id="inputHighValueMin" class="js-lockable" step="0.0001" min="0" value="0.0500" aria-label="Nominal prioritas nilai besar PR.Social"><small>/task</small></span>
+          <label class="switch-only"><input type="checkbox" id="toggleHighValue" class="js-lockable" aria-label="Aktifkan prioritas nilai besar PR.Social"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <p class="sleep-note" id="highValueNote">Opsional — task bernilai besar dideteksi lalu dikerjakan lebih dulu (termasuk sebelum antrean retry bernominal kecil). Kuota, pacing, filter reward, dan breaker tetap berlaku. <span id="highValueStat"></span></p>
+      </div>
+
+      <div class="set-block">
         <div class="set-head"><h2>Tarik saldo</h2><span>otomatis · default aktif</span></div>
         <div class="set-row" id="autoWithdrawRow">
           <span class="copy"><b>Tarik saldo otomatis</b><small>Hanya saat mode PR.Social aktif · metode &amp; alamat tersimpan</small></span>
@@ -324,6 +334,16 @@
       </div>
 
       <div class="set-block">
+        <div class="set-head"><h2>Prioritas nilai besar</h2><span>opsional</span></div>
+        <div class="set-row" id="foxiHighValueRow">
+          <span class="copy"><b>Dahulukan quest bernilai besar</b><small>Deteksi &amp; pilih quest FoxiGrow dengan nominal ≥ batas ini lebih dulu (USDT)</small></span>
+          <span class="money-field" id="foxiHighValueInputBox"><i>$</i><input type="number" id="foxiInputHighValueMin" class="js-lockable" step="0.0001" min="0" value="0.0500" aria-label="Nominal prioritas nilai besar FoxiGrow"><small>/task</small></span>
+          <label class="switch-only"><input type="checkbox" id="foxiToggleHighValue" class="js-lockable" aria-label="Aktifkan prioritas nilai besar FoxiGrow"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <p class="sleep-note" id="foxiHighValueNote">Opsional — quest bernilai besar dideteksi lalu dikerjakan lebih dulu (termasuk sebelum quest retry bernominal kecil). Kuota, pacing, filter reward, dan breaker tetap berlaku. <span id="foxiHighValueStat"></span></p>
+      </div>
+
+      <div class="set-block">
         <div class="set-head"><h2>Tarik saldo</h2><span>otomatis · min $2</span></div>
         <div class="set-row" id="foxiAutoWithdrawRow">
           <span class="copy"><b>Tarik saldo otomatis</b><small>Hanya saat mode FoxiGrow aktif · USDT BEP20 · min $2</small></span>
@@ -457,6 +477,16 @@
       </div>
 
       <div class="set-block">
+        <div class="set-head"><h2>Prioritas nilai besar</h2><span>opsional</span></div>
+        <div class="set-row" id="turboHighValueRow">
+          <span class="copy"><b>Dahulukan task bernilai besar</b><small>Deteksi &amp; pilih task TurboAbonnes dengan nominal ≥ batas ini lebih dulu (EUR) — pindai semua halaman</small></span>
+          <span class="money-field" id="turboHighValueInputBox"><i>€</i><input type="number" id="turboInputHighValueMin" class="js-lockable" step="0.0001" min="0" value="0.0500" aria-label="Nominal prioritas nilai besar TurboAbonnes"><small>/task</small></span>
+          <label class="switch-only"><input type="checkbox" id="turboToggleHighValue" class="js-lockable" aria-label="Aktifkan prioritas nilai besar TurboAbonnes"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <p class="sleep-note" id="turboHighValueNote">Opsional — semua halaman daftar task dipindai untuk mendeteksi nominal besar, lalu task bernilai besar dikerjakan lebih dulu (termasuk sebelum task retry bernominal kecil). Kuota, pacing, filter reward, dan breaker tetap berlaku. <span id="turboHighValueStat"></span></p>
+      </div>
+
+      <div class="set-block">
         <div class="set-head"><h2>Tarik saldo</h2><span>otomatis · min €0,10</span></div>
         <div class="set-row" id="turboAutoWithdrawRow">
           <span class="copy"><b>Tarik saldo otomatis</b><small>Hanya saat mode TurboAbonnes aktif · min €0,10 · 20 task approved · payout address + kode email</small></span>
@@ -480,6 +510,15 @@
       <div class="set-block">
         <div class="set-head"><h2>Mode bot</h2><span>diatur di tab masing-masing</span></div>
         <p class="sleep-note">Switch on/off mode ada di banner tab <b>PR Social</b>, <b>FoxiGrow</b>, dan <b>TurboAbonnes</b> — bisa aktif bersamaan (pilih satu, dua, atau ketiganya; minimal satu mode aktif). Bot mengerjakan semua mode yang aktif secara bergiliran. Setelan jenis tugas, sosmed aktif, pagu, filter reward, dan tarik saldo diatur terpisah di tab masing-masing mode.</p>
+      </div>
+
+      <div class="set-block" id="fastModeBlock">
+        <div class="set-head"><h2>Mode cepat</h2><span>opsional · default nonaktif</span></div>
+        <div class="set-row" id="fastModeRow">
+          <span class="copy"><b>Aktifkan mode cepat</b><small>Pagu like &amp; view naik otomatis dalam batas aman (IG like 16/jam · TikTok like 15/jam · view 45/jam) + istirahat 2–4 mnt</small></span>
+          <label class="switch-only"><input type="checkbox" id="toggleFastMode" class="js-lockable" aria-label="Aktifkan mode cepat"><span class="ink-switch" aria-hidden="true"></span></label>
+        </div>
+        <p class="sleep-note" id="fastModeNote">Nonaktif — pacing standar (like 12/jam, view 30/jam, istirahat 4–9 mnt). Saat aktif, hanya like/view yang dipercepat; pagu follow, komentar IG/YouTube (2/jam · 10/hari), jeda captcha 10–15 dtk, jeda upload bukti 15–20 dtk, screenshot full-page, dan breaker tidak berubah.</p>
       </div>
 
       <div class="set-block">

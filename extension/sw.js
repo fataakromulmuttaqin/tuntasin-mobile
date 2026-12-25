@@ -1,5 +1,5 @@
 /**
- * Tuntasin - Service Worker (sw.js) v2.44.6
+ * Tuntasin - Service Worker (sw.js) v2.44.7
  *
  * Mesin otomatisasi PR.Social untuk banyak jaringan & jenis task:
  *   - Instagram : follow, like, comment, save, share, view, comment_like
@@ -69,6 +69,19 @@ const DEFAULT_BUCKET_PER_PLATFORM = {
   twitter: { like: [5, 40], comment: [2, 15], view: [15, 70], other: [3, 25] },
 };
 
+// Mode cepat (opsional): hanya menaikkan pagu efektif like/view dalam batas aman;
+// pagu follow & komentar (termasuk IG/YouTube 2/jam 10/hari) tidak disentuh.
+// Nilai efektif = max(pagu profil aktif, target di bawah) lalu tetap dipotong PLATFORM_LIMIT_CAPS.
+const FAST_MODE_LIMITS = {
+  instagram: { like: [16, 130], view: [45, 190] },
+  tiktok: { like: [15, 130], view: [45, 190] },
+  youtube: { like: [16, 130], view: [45, 190] },
+  telegram: { like: [16, 130], view: [45, 190] },
+  twitter: { like: [8, 50], view: [24, 110] },
+  other: { like: [16, 130], view: [45, 190] },
+};
+const HIGH_VALUE_DEFAULT_MIN = 0.05; // ambang nominal prioritas nilai besar (USD/EUR sesuai mode)
+
 const BUCKETS = ['follow', 'like', 'comment', 'view', 'other'];
 const PLATFORM_NAMES = {
   instagram: 'Instagram', youtube: 'YouTube', tiktok: 'TikTok', telegram: 'Telegram',
@@ -82,6 +95,16 @@ const PLATFORM_NAMES = {
   site: 'Website', other: 'Lainnya',
 };
 const platformName = (net) => PLATFORM_NAMES[net] || net || 'Lainnya';
+
+// Log deteksi tugas bernilai besar (maks 1x/2 menit per mode agar tidak spam saat jumlah task berubah).
+const highValueLogAt = { prs: 0, foxi: 0, turbo: 0 };
+function logHighValueDetection(mode, prefix, noun, hv, symbol = '$') {
+  if (!hv || !(Number(hv.count) > 0)) return;
+  const ts = now();
+  if (ts - (highValueLogAt[mode] || 0) < 120000) return;
+  highValueLogAt[mode] = ts;
+  log(`${prefix}Terdeteksi ${Number(hv.count) || 0} ${noun} bernilai besar (>= ${symbol}${Number(hv.threshold || 0).toFixed(4)}): total ${symbol}${Number(hv.total || 0).toFixed(4)} - diprioritaskan.`, 'info');
+}
 
 // ─── Setting Pengguna ─────────────────────────────────────────────────────────
 let userMaxPerHour = DEFAULT_MAX_PER_HOUR;
@@ -101,6 +124,9 @@ let otherMaxPerHour = 15;
 let otherMaxPerDay = 80;
 let minRewardEnabled = false;
 let minRewardValue = 0.0019;
+let highValueEnabled = false;          // prioritas nilai besar: deteksi task >= highValueMin dulu
+let highValueMin = HIGH_VALUE_DEFAULT_MIN; // ambang nominal (USD PR.Social/FoxiGrow, EUR TurboAbonnes)
+let fastModeEnabled = false;           // mode cepat opsional (pagu like/view naik + istirahat 2-4 mnt)
 let sleepEnabled = false;        // jam tidur opsional (default NONAKTIF)
 let sleepStart = '23:00';        // WIB (UTC+7)
 let sleepEnd = '04:30';          // WIB (UTC+7)
@@ -282,6 +308,11 @@ function applySettingsObject(saved, isBoot = false) {
   if (typeof saved.minRewardValue === 'number' && Number.isFinite(saved.minRewardValue) && saved.minRewardValue >= 0) {
     minRewardValue = Number(saved.minRewardValue.toFixed(4));
   }
+  if (typeof saved.highValueEnabled === 'boolean') highValueEnabled = saved.highValueEnabled;
+  if (saved.highValueMin !== undefined) {
+    const hv = parseFloat(saved.highValueMin);
+    if (Number.isFinite(hv) && hv >= 0) highValueMin = Number(hv.toFixed(4));
+  }
   if (typeof saved.sleepEnabled === 'boolean') sleepEnabled = saved.sleepEnabled;
   if (saved.sleepStart !== undefined) sleepStart = normalizeSleepTime(saved.sleepStart, sleepStart);
   if (saved.sleepEnd !== undefined) sleepEnd = normalizeSleepTime(saved.sleepEnd, sleepEnd);
@@ -437,6 +468,7 @@ function captureActiveModeProfile() {
     likeMaxPerHour, likeMaxPerDay, commentMaxPerHour, commentMaxPerDay,
     viewMaxPerHour, viewMaxPerDay, otherMaxPerHour, otherMaxPerDay,
     minRewardEnabled, minRewardValue,
+    highValueEnabled, highValueMin,
     autoWithdrawEnabled, autoWithdrawMin,
     networks: { ...networksEnabled },
     platformLimits: clonePlatformLimits(),
@@ -518,6 +550,7 @@ function restoreSettingsFromStored(saved) {
   if (typeof saved.sleepEnabled === 'boolean') sleepEnabled = saved.sleepEnabled;
   if (saved.sleepStart !== undefined) sleepStart = normalizeSleepTime(saved.sleepStart, sleepStart);
   if (saved.sleepEnd !== undefined) sleepEnd = normalizeSleepTime(saved.sleepEnd, sleepEnd);
+  if (typeof saved.fastModeEnabled === 'boolean') fastModeEnabled = saved.fastModeEnabled;
   const globalPart = { sleepEnabled, sleepStart, sleepEnd };
 
   // 2) PR.Social → runtime permanen (dinormalisasi)
@@ -537,6 +570,7 @@ function buildStoredSettings() {
   return Object.assign({}, prs, {
     prsEnabled, foxiEnabled, turboEnabled,
     sleepEnabled, sleepStart, sleepEnd,
+    fastModeEnabled,
     prs, foxi: modeProfiles.foxi, turbo: modeProfiles.turbo,
   });
 }
@@ -553,6 +587,7 @@ function currentSettingsSnapshot() {
     prsEnabled, foxiEnabled, turboEnabled,
     enabledModes: enabledModeKeys(),
     sleepEnabled, sleepStart, sleepEnd,
+    fastModeEnabled,
   });
 }
 
@@ -712,6 +747,11 @@ function applyFlatSettingsToRuntime(settings) {
     const parsed = parseFloat(settings.minRewardValue);
     if (Number.isFinite(parsed) && parsed >= 0) minRewardValue = Number(parsed.toFixed(4));
   }
+  if (typeof settings.highValueEnabled === 'boolean') highValueEnabled = settings.highValueEnabled;
+  if (settings.highValueMin !== undefined) {
+    const parsed = parseFloat(settings.highValueMin);
+    if (Number.isFinite(parsed) && parsed >= 0) highValueMin = Number(parsed.toFixed(4));
+  }
   return autoWithdrawEnabled !== prevAutoWithdrawEnabled || Math.abs(autoWithdrawMin - prevAutoWithdrawMin) > 1e-9;
 }
 
@@ -772,6 +812,15 @@ async function saveSettings(settings) {
   if (typeof settings.sleepEnabled === 'boolean') sleepEnabled = settings.sleepEnabled;
   if (settings.sleepStart !== undefined) sleepStart = normalizeSleepTime(settings.sleepStart, sleepStart);
   if (settings.sleepEnd !== undefined) sleepEnd = normalizeSleepTime(settings.sleepEnd, sleepEnd);
+  if (typeof settings.fastModeEnabled === 'boolean') {
+    const prevFastMode = fastModeEnabled;
+    fastModeEnabled = settings.fastModeEnabled;
+    if (fastModeEnabled !== prevFastMode) {
+      log(fastModeEnabled
+        ? 'Mode cepat diaktifkan: pagu like/view naik dalam batas aman + istirahat manusiawi 2-4 mnt (follow & komentar tetap).'
+        : 'Mode cepat dinonaktifkan: pacing standar (like 12/jam, view 30/jam, istirahat 4-9 mnt).', 'info');
+    }
+  }
 
   const stored = buildStoredSettings();
   await put({ settings: stored });
@@ -842,6 +891,7 @@ let STATE = {
   foxiLastError: '',
   turboStats: { taskCount: 0, confirmedCount: 0, errorCount: 0, skippedCount: 0, earnedSessionMicro: 0 },
   turboLastError: '',
+  highValue: { prs: null, foxi: null, turbo: null }, // ringkasan deteksi tugas bernilai besar per mode
 };
 
 function defaultTurboStats() {
@@ -1466,6 +1516,11 @@ function sharedPlatformLimit(platformKey, bucket, extraProfile = null) {
   if (foxiEnabled && modeProfiles && modeProfiles.foxi) add(profilePlatformLimit(modeProfiles.foxi, key, bucket));
   if (turboEnabled && modeProfiles && modeProfiles.turbo) add(profilePlatformLimit(modeProfiles.turbo, key, bucket));
   if (extraProfile) add(profilePlatformLimit(extraProfile, key, bucket));
+  // Mode cepat (opsional): pagu efektif like/view dinaikkan ke target aman; follow & komentar tidak disentuh.
+  if (fastModeEnabled && (bucket === 'like' || bucket === 'view') && Number.isFinite(hour) && Number.isFinite(day)) {
+    const fast = FAST_MODE_LIMITS[key] && FAST_MODE_LIMITS[key][bucket];
+    if (fast) { hour = Math.max(hour, fast[0]); day = Math.max(day, fast[1]); }
+  }
   // Batas aman platform yang sudah dipakai sebelumnya (PLATFORM_LIMIT_CAPS) tetap menjadi plafon.
   const cap = PLATFORM_LIMIT_CAPS[key] && PLATFORM_LIMIT_CAPS[key][bucket];
   if (cap) { hour = Math.min(hour, cap[0]); day = Math.min(day, cap[1]); }
@@ -1576,13 +1631,15 @@ async function maybeHumanBreak(id) {
   if (!hitActions && !hitTime) return;
   const doneActions = humanBreak.actions;
   const roll = Math.random();
-  const mins = roll < 0.75 ? (4 + Math.random() * 5) : (9 + Math.random() * 7); // 4–9 mnt atau 9–16 mnt
+  const mins = fastModeEnabled
+    ? (roll < 0.75 ? (2 + Math.random() * 2) : (4 + Math.random() * 3))   // mode cepat: 2-4 mnt atau 4-7 mnt
+    : (roll < 0.75 ? (4 + Math.random() * 5) : (9 + Math.random() * 7));  // standar: 4-9 mnt atau 9-16 mnt
   const ms = Math.round(mins * 60 * 1000);
   humanBreak.actions = 0;
   humanBreak.nextAfter = 8 + Math.floor(Math.random() * 8);
   humanBreak.nextAt = now() + ms + Math.round((32 + Math.random() * 28) * 60 * 1000);
   put({ humanBreak }).catch(() => {});
-  log(`Istirahat sejenak ${Math.round(mins)} menit setelah ${doneActions} aksi (jeda manusiawi).`, 'info');
+  log(`Istirahat sejenak ${Math.round(mins)} menit setelah ${doneActions} aksi (jeda manusiawi${fastModeEnabled ? ' · mode cepat' : ''}).`, 'info');
   await sleepAlive(ms, id, `Istirahat sejenak ${Math.round(mins)} menit`);
 }
 
@@ -1893,6 +1950,8 @@ function sanitizedState() {
     absMaxDay: ABS_MAX_PER_DAY,
     minRewardEnabled,
     minRewardValue,
+    fastModeEnabled,
+    highValue: STATE.highValue || { prs: null, foxi: null, turbo: null },
     prsEnabled,
     foxiEnabled,
     turboEnabled,
@@ -3891,6 +3950,9 @@ function chooseTaskRow(rows, ctx) {
   const reasons = { locked: 0, platOff: 0, bucketOff: 0, paused: 0, breaker: 0, trap: 0, pace: 0, dup: 0, unsupported: 0, left: 0, minReward: 0, cool: 0 };
   let highestBelowMin = 0;
   const eligible = [];
+  const hvOn = !!highValueEnabled;
+  const hvMin = Math.max(0, Number(highValueMin) || 0);
+  let hvCount = 0, hvTotal = 0;
   const retryTargets = Array.isArray(rejectionTracker.retryTargets) ? rejectionTracker.retryTargets : [];
   const retryForRow = (row, net, action) => {
     if (retryTargets.length === 0) return null;
@@ -3910,6 +3972,12 @@ function chooseTaskRow(rows, ctx) {
     const net = String(row.platform || '').toLowerCase();
     const action = String(row.action || '').toLowerCase();
     const reward = Number(row.reward) || 0;
+    // Deteksi tugas bernilai besar (nominal >= ambang) untuk ringkasan popup/log.
+    if (hvOn && reward >= hvMin && Number(row.left) > 0 && linked.has(net) && isNetworkEnabled(net)
+        && isSupportedAction(net, action) && !isTrapSkipped(row.id) && !isTargetTrapSkipped(net, action, row.target)) {
+      hvCount++;
+      hvTotal += reward;
+    }
     if (!linked.has(net)) { reasons.locked++; continue; }
     if (!isNetworkEnabled(net)) { reasons.platOff++; continue; }
     if ((platformCooldownUntil[net] || 0) > nowTs) { reasons.cool++; continue; }
@@ -3938,8 +4006,13 @@ function chooseTaskRow(rows, ctx) {
       if (reward > highestBelowMin) highestBelowMin = reward;
       continue;
     }
-    eligible.push({ row, reward, retry: retryEntry });
+    eligible.push({ row, reward, retry: retryEntry, highValue: hvOn && reward >= hvMin });
   }
+
+  if (!STATE.highValue) STATE.highValue = { prs: null, foxi: null, turbo: null };
+  STATE.highValue.prs = hvOn
+    ? { at: nowTs, threshold: hvMin, count: hvCount, total: Number(hvTotal.toFixed(4)), currency: 'USD' }
+    : null;
 
   if (eligible.length === 0) {
     if (reasons.minReward > 0) {
@@ -3960,12 +4033,19 @@ function chooseTaskRow(rows, ctx) {
   }
 
   eligible.sort((a, b) => {
+    // Prioritas nilai besar (opsional): task >= ambang didahulukan; sesama nilai besar diurut nominal terbesar.
+    const ha = a.highValue ? 0 : 1;
+    const hb = b.highValue ? 0 : 1;
+    if (ha !== hb) return ha - hb;
     const ra = a.retry ? 0 : 1;
     const rb = b.retry ? 0 : 1;
+    const rd = (Number(b.reward) || 0) - (Number(a.reward) || 0);
+    const idc = String(a.row.id).localeCompare(String(b.row.id));
+    if (a.highValue) return rd || (ra - rb) || idc;
     if (ra !== rb) return ra - rb;
-    return (Number(b.reward) || 0) - (Number(a.reward) || 0) || String(a.row.id).localeCompare(String(b.row.id));
+    return rd || idc;
   });
-  return { status: 'selected', row: eligible[0].row, retry: eligible[0].retry || null };
+  return { status: 'selected', row: eligible[0].row, retry: eligible[0].retry || null, highValue: !!eligible[0].highValue };
 }
 
 function linkedSetFromOverview(overview) {
@@ -7783,20 +7863,50 @@ function foxiQuestEligible(q, ts = now(), opts = {}) {
   return { ok: true, meta, bucket, key, retryDue };
 }
 
-function foxiPickQuest(rows) {
+function foxiPickQuest(rows, opts = {}) {
+  const fp = profileOf('foxi') || {};
+  const hvOn = !!fp.highValueEnabled;
+  const hvMin = Math.max(0, Number(fp.highValueMin) || 0);
   const reasons = { status: 0, hidden: 0, locked: 0, userStatus: 0, pendingReview: 0, slot: 0, unsupported: 0, platformOff: 0, cool: 0, netPace: 0, dupTarget: 0, typePause: 0, quota: 0, pacing: 0, minReward: 0, trap: 0, breaker: 0, retryWait: 0, retryExhausted: 0, redditUnknown: 0, redditUnbound: 0, redditBlocked: 0, redditWarmup: 0, redditPace: 0 };
   const elig = [];
+  let hvCount = 0, hvTotal = 0;
   for (const q of rows || []) {
     const r = foxiQuestEligible(q);
+    if (hvOn && q && q.id != null) {
+      const qm = r.meta || foxiQuestMeta(q);
+      const qReward = Number(qm && qm.rewardUsd) || 0;
+      const st = String(q.status || '').toUpperCase();
+      const activeLike = (!st || st === 'ACTIVE') && q.hidden !== true && q.locked !== true
+        && !(Array.isArray(q.lockedConditions) && q.lockedConditions.length > 0)
+        && profileNetworkEnabled(fp, qm.net)
+        && (qm.isMulti ? true : !!(qm.action && isSupportedAction(qm.net, qm.action)))
+        && !(qm.proofFields || []).some(f => f && f.required && !['link', 'text'].includes(String(f.type || '').toLowerCase()))
+        && !isTrapSkipped('foxi:' + q.id);
+      if (qReward >= hvMin && activeLike) { hvCount++; hvTotal += qReward; }
+    }
     if (!r.ok) { if (reasons[r.reason] !== undefined) reasons[r.reason]++; continue; }
-    elig.push({ q, meta: r.meta, bucket: r.bucket, retryDue: r.retryDue });
+    elig.push({ q, meta: r.meta, bucket: r.bucket, retryDue: r.retryDue, highValue: hvOn && (Number(r.meta.rewardUsd) || 0) >= hvMin });
+  }
+  if (opts.trackSummary) {
+    if (!STATE.highValue) STATE.highValue = { prs: null, foxi: null, turbo: null };
+    STATE.highValue.foxi = hvOn
+      ? { at: now(), threshold: hvMin, count: hvCount, total: Number(hvTotal.toFixed(4)), currency: 'USD' }
+      : null;
   }
   if (!elig.length) {
     const parts = Object.entries(reasons).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
     return { status: 'none', summary: parts.join(', ') || 'daftar kosong', reasons };
   }
-  // Prioritas: quest yang sudah waktunya di-retry → reward tertinggi → multi-step belakangan.
-  elig.sort((a, b) => ((b.retryDue ? 1 : 0) - (a.retryDue ? 1 : 0)) || (b.meta.rewardUsd - a.meta.rewardUsd) || ((a.meta.isMulti ? 1 : 0) - (b.meta.isMulti ? 1 : 0)));
+  // Prioritas: nilai besar (opsional; sesama nilai besar diurut nominal terbesar) → retry → reward tertinggi → multi-step belakangan.
+  elig.sort((a, b) => {
+    const ha = a.highValue ? 0 : 1;
+    const hb = b.highValue ? 0 : 1;
+    if (ha !== hb) return ha - hb;
+    const rwa = Number(a.meta.rewardUsd) || 0, rwb = Number(b.meta.rewardUsd) || 0;
+    const ra = a.retryDue ? 0 : 1, rb = b.retryDue ? 0 : 1;
+    if (a.highValue) return (rwb - rwa) || (ra - rb) || ((a.meta.isMulti ? 1 : 0) - (b.meta.isMulti ? 1 : 0));
+    return (ra - rb) || (rwb - rwa) || ((a.meta.isMulti ? 1 : 0) - (b.meta.isMulti ? 1 : 0));
+  });
   return Object.assign({ status: 'selected' }, elig[0]);
 }
 
@@ -8674,7 +8784,9 @@ async function foxiProcessQuest(quest, id, opts = {}) {
   STATE.currentTaskMode = 'foxi';
   STATE.phase = 'foxi_claim';
   broadcastState();
-  foxiLog(`Mengambil quest "${meta.label}" (#${quest.id} · ${platformName(meta.net)}) · $${meta.rewardUsd.toFixed(4)}${meta.rewardPts ? ` +${meta.rewardPts} FG` : ''}${forceReclaim ? ' · mode restart/reclaim' : ''}`);
+  const fpHigh = profileOf('foxi');
+  const foxiHighTag = fpHigh && fpHigh.highValueEnabled && meta.rewardUsd >= (Number(fpHigh.highValueMin) || 0) ? ' · prioritas nilai besar' : '';
+  foxiLog(`Mengambil quest "${meta.label}" (#${quest.id} · ${platformName(meta.net)}) · $${meta.rewardUsd.toFixed(4)}${meta.rewardPts ? ` +${meta.rewardPts} FG` : ''}${forceReclaim ? ' · mode restart/reclaim' : ''}${foxiHighTag}`);
   // Tandai aksi selesai → kuota + pacing per platform + jeda antar aksi lintas jenis (human behaviour).
   let actionRecorded = false;
   const markActionDone = (targetRaw = '') => {
@@ -8960,9 +9072,10 @@ async function foxiLoopIteration(id) {
       logThrottled(`[FoxiGrow] Gagal membaca daftar quest (${qRes.code || 'error'}). Mencoba lagi...`, 15000, 'warn');
       return { waitMs: 6000, reason: 'Gagal baca daftar quest FoxiGrow' };
     }
-    const pick = foxiPickQuest(qRes.rows);
+    const pick = foxiPickQuest(qRes.rows, { trackSummary: true });
     if (pick.status === 'selected') sel = pick;
     else pickSummary = pick.summary || '';
+    logHighValueDetection('foxi', '[FoxiGrow] ', 'quest FoxiGrow', STATE.highValue && STATE.highValue.foxi, '$');
   }
   if (!sel) {
     const paceWait = minPacingWaitMs();
@@ -9149,16 +9262,24 @@ function turboParseActiveFromScan(scan) {
 
 function turboPickCandidate(scan, profile, ts = now()) {
   const rows = (scan && Array.isArray(scan.list)) ? scan.list : [];
+  const prof = profile || {};
+  const hvOn = !!prof.highValueEnabled;
+  const hvMin = Math.max(0, Number(prof.highValueMin) || 0);
   const reasons = { parsed: 0, netOff: 0, typeOff: 0, quota: 0, pacing: 0, netPace: 0, cooldown: 0, breaker: 0, gate: 0, minReward: 0, trap: 0, fail: 0, retryWait: 0 };
   const eligible = [];
+  let hvCount = 0, hvTotal = 0;
   for (const row of rows) {
     const info = turboParseListText(row.text);
     if (!info.net || !info.action) { reasons.parsed++; continue; }
     if (!['tiktok', 'youtube', 'facebook', 'instagram'].includes(info.net)) { reasons.netOff++; continue; }
-    if (!profileNetworkEnabled(profile, info.net)) { reasons.netOff++; continue; }
-    if (!profileBucketEnabled(profile, info.bucket)) { reasons.typeOff++; continue; }
+    if (hvOn && info.rewardEur >= hvMin && profileNetworkEnabled(prof, info.net)) {
+      hvCount++;
+      hvTotal += info.rewardEur;
+    }
+    if (!profileNetworkEnabled(prof, info.net)) { reasons.netOff++; continue; }
+    if (!profileBucketEnabled(prof, info.bucket)) { reasons.typeOff++; continue; }
     const key = platformKeyForTask(info.net);
-    if (!profileSlotAllowed(profile, key, info.bucket)) { reasons.quota++; continue; }
+    if (!profileSlotAllowed(prof, key, info.bucket)) { reasons.quota++; continue; }
     if (!isPacingReady(key, info.bucket)) { reasons.pacing++; continue; }
     if (netPacingUntilFor(info.net) > ts) { reasons.netPace++; continue; }
     const cdKey = `${info.net}:${info.action}`;
@@ -9186,15 +9307,26 @@ function turboPickCandidate(scan, profile, ts = now()) {
       }
       retryDue = true;
     }
-    eligible.push({ id: row.id, text: row.text, ...info, retryDue });
+    eligible.push({ id: row.id, text: row.text, ...info, retryDue, highValue: hvOn && info.rewardEur >= hvMin });
   }
+  if (!STATE.highValue) STATE.highValue = { prs: null, foxi: null, turbo: null };
+  STATE.highValue.turbo = hvOn
+    ? { at: ts, threshold: hvMin, count: hvCount, total: Number(hvTotal.toFixed(4)), currency: 'EUR' }
+    : null;
   if (!eligible.length) {
     const parts = Object.entries(reasons).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${k}`);
     return { status: 'none', summary: parts.join(', ') || 'daftar kosong', reasons };
   }
-  // Prioritas: task yang sudah waktunya retry → reward tertinggi → sisa slot terbanyak.
-  eligible.sort((a, b) => ((b.retryDue ? 1 : 0) - (a.retryDue ? 1 : 0)) || (b.rewardEur - a.rewardEur) || (b.left - a.left));
-  return { status: 'selected', task: eligible[0] };
+  // Prioritas: nilai besar (opsional; sesama nilai besar diurut nominal terbesar) → retry → reward tertinggi → sisa slot terbanyak.
+  eligible.sort((a, b) => {
+    const ha = a.highValue ? 0 : 1;
+    const hb = b.highValue ? 0 : 1;
+    if (ha !== hb) return ha - hb;
+    const ra = a.retryDue ? 0 : 1, rb = b.retryDue ? 0 : 1;
+    if (a.highValue) return (b.rewardEur - a.rewardEur) || (ra - rb) || (b.left - a.left);
+    return (ra - rb) || (b.rewardEur - a.rewardEur) || (b.left - a.left);
+  });
+  return { status: 'selected', task: eligible[0], highValue: !!eligible[0].highValue };
 }
 
 // Fungsi injeksi MAIN world untuk semua operasi Livewire TurboAbonnes (self-contained).
@@ -10045,7 +10177,9 @@ async function turboProcessTask(info, scan, id) {
   ensureTurboStats();
   STATE.phase = 'turbo_claim';
   broadcastState();
-  turboLog(`Mengambil task "${info.title || info.action}" (#${info.id} · ${platformName(net)}) · €${(Number(info.rewardEur) || 0).toFixed(4)}`);
+  const tpHv = profileOf('turbo');
+  const turboHighTag = tpHv && tpHv.highValueEnabled && (Number(info.rewardEur) || 0) >= (Number(tpHv.highValueMin) || 0) ? ' · prioritas nilai besar' : '';
+  turboLog(`Mengambil task "${info.title || info.action}" (#${info.id} · ${platformName(net)}) · €${(Number(info.rewardEur) || 0).toFixed(4)}${turboHighTag}`);
   const cleanup = async () => {
     await closeTargetTab();
     if (STATE.currentTask && String(STATE.currentTask.id) === orderKey) { STATE.currentTask = null; STATE.currentTaskMode = ''; }
@@ -10373,15 +10507,63 @@ async function turboLoopIteration(id) {
   if (sum.dailyLimit && sum.dailyCount >= sum.dailyLimit) {
     return { waitMs: 10 * 60 * 1000, reason: 'Batas harian TurboAbonnes tercapai' };
   }
-  const pick = turboPickCandidate(scan, tprof);
-  if (pick.status !== 'selected') {
-    if (scan.nextPage) {
-      await turboRunOp(tabId, 'goPage', { page: scan.nextPage });
-      return { waitMs: 700, reason: 'Cek halaman task TurboAbonnes berikutnya' };
+  let pick;
+  const totalPagesAll = Math.max(1, Number(scan.totalPages) || 1);
+  if (tprof.highValueEnabled && totalPagesAll <= 8) {
+    // Mode prioritas nilai besar: kumpulkan daftar dari semua halaman dulu agar task bernominal
+    // terbesar di halaman mana pun terdeteksi & dikerjakan lebih dulu.
+    const curPage = Math.max(1, Number(scan.page) || 1);
+    const totalPages = Math.min(8, Math.max(curPage, totalPagesAll));
+    const byId = new Map();
+    const pageById = new Map();
+    const collectRows = (list, pg) => {
+      for (const row of (Array.isArray(list) ? list : [])) {
+        if (!row || row.id == null) continue;
+        if (!byId.has(row.id)) byId.set(row.id, row);
+        pageById.set(String(row.id), pg);
+      }
+    };
+    collectRows(scan.list, curPage);
+    let tabPage = curPage;
+    for (let pg = 1; pg <= totalPages; pg++) {
+      if (pg === curPage) continue;
+      const pScan = await turboRunOp(tabId, 'goPage', { page: pg });
+      if (!alive(id)) return { stop: true };
+      if (!pScan || !pScan.ok) continue;
+      tabPage = pg;
+      collectRows(pScan.list, pg);
     }
-    if (Number(scan.page) > 1) { await turboRunOp(tabId, 'goPage', { page: 1 }); return { waitMs: 700 }; }
-    turboLogThrottled(`Belum ada task yang bisa diambil (${pick.summary}). Menunggu...`, 60000, 'info');
-    return { waitMs: 12000, reason: 'Menunggu task TurboAbonnes' };
+    pick = turboPickCandidate({ list: [...byId.values()] }, tprof);
+    if (pick.status === 'selected') {
+      const wantPage = pageById.get(String(pick.task.id)) || 1;
+      if (tabPage !== wantPage) {
+        const back = await turboRunOp(tabId, 'goPage', { page: wantPage });
+        if (!alive(id)) return { stop: true };
+        if (!back || !back.ok) {
+          turboLog(`Gagal membuka halaman ${wantPage} untuk task bernilai besar #${pick.task.id} - coba lagi nanti.`, 'warn');
+          return { waitMs: 2500 };
+        }
+      }
+    } else if (tabPage !== 1) {
+      await turboRunOp(tabId, 'goPage', { page: 1 });
+      if (!alive(id)) return { stop: true };
+    }
+    logHighValueDetection('turbo', '[TurboAbonnes] ', 'task TurboAbonnes', STATE.highValue && STATE.highValue.turbo, '€');
+    if (pick.status !== 'selected') {
+      turboLogThrottled(`Belum ada task yang bisa diambil (${pick.summary}). Menunggu...`, 60000, 'info');
+      return { waitMs: 12000, reason: 'Menunggu task TurboAbonnes' };
+    }
+  } else {
+    pick = turboPickCandidate(scan, tprof);
+    if (pick.status !== 'selected') {
+      if (scan.nextPage) {
+        await turboRunOp(tabId, 'goPage', { page: scan.nextPage });
+        return { waitMs: 700, reason: 'Cek halaman task TurboAbonnes berikutnya' };
+      }
+      if (Number(scan.page) > 1) { await turboRunOp(tabId, 'goPage', { page: 1 }); return { waitMs: 700 }; }
+      turboLogThrottled(`Belum ada task yang bisa diambil (${pick.summary}). Menunggu...`, 60000, 'info');
+      return { waitMs: 12000, reason: 'Menunggu task TurboAbonnes' };
+    }
   }
   const task = pick.task;
   STATE.phase = 'turbo_claim';
@@ -10747,7 +10929,18 @@ async function prsLoopIteration(id) {
 
   const linked = linkedSetFromOverview({ networks: feed.networks && feed.networks.length ? feed.networks : overview.networks });
   const failedSel = chooseFailedOrderRow({ linked, feed, overview });
-  const sel = failedSel.status === 'selected' ? failedSel : chooseTaskRow(feed.rows || [], { linked, feed, overview });
+  const freshSel = chooseTaskRow(feed.rows || [], { linked, feed, overview });
+  let sel = freshSel;
+  if (failedSel.status === 'selected') {
+    // Prioritas nilai besar (opsional): task baru bernominal besar didahulukan atas antrean "Coba lagi".
+    const freshReward = freshSel.status === 'selected' ? (Number(freshSel.row && freshSel.row.reward) || 0) : 0;
+    const failedReward = Number(failedSel.row && failedSel.row.reward) || 0;
+    const freshHigh = freshSel.status === 'selected' && highValueEnabled && freshReward >= Number(highValueMin || 0);
+    const failedHigh = highValueEnabled && failedReward >= Number(highValueMin || 0);
+    if (freshHigh && (!failedHigh || freshReward > failedReward)) sel = freshSel;
+    else sel = failedSel;
+  }
+  logHighValueDetection('prs', '', 'task PR.Social', STATE.highValue && STATE.highValue.prs, '$');
   if (sel.status === 'below_min') {
     const waitMs = nextBackoffMs();
     logThrottled(`Task yang memenuhi filter lain berada di bawah reward minimal $${minRewardValue.toFixed(4)} (tertinggi $${sel.highest.toFixed(4)}). Menunggu ${Math.round(waitMs / 1000)} dtk...`, 20000);
@@ -10774,7 +10967,8 @@ async function prsLoopIteration(id) {
     const retryNo = Math.min(2, (Number(sel.retry.attempts) || 0) + 1);
     log(`Mencoba ulang task yang sebelumnya ditolak: ${labelOfRow(row)}${row.target ? ' → ' + row.target : ''} (percobaan ke-${retryNo}).`, 'info');
   }
-  logThrottled(`Memilih task ${labelOfRow(row)} · $${Number(row.reward).toFixed(4)}${acc ? ` (akun ${acc.username})` : ''}...`, 1000);
+  const rowHigh = highValueEnabled && (Number(row.reward) || 0) >= Number(highValueMin || 0);
+  logThrottled(`Memilih task ${labelOfRow(row)} · $${Number(row.reward).toFixed(4)}${rowHigh ? ' · prioritas nilai besar' : ''}${acc ? ` (akun ${acc.username})` : ''}...`, 1000);
   const startRes = await prApi('POST', `/api/tasks/${encodeURIComponent(row.id)}/start`, acc ? { social_account_id: acc.id } : {});
   if (!alive(id)) return { stop: true };
   if (!startRes.ok) {
@@ -10998,6 +11192,7 @@ async function startBot(opts) {
   updateBadge();
   const activeList = enabledModeKeys();
   if (prsEnabled) log(`Bot PR.Social dimulai. Mode aktif: ${activeList.map(m => m === 'prs' ? 'PR.Social' : m === 'foxi' ? 'FoxiGrow' : 'TurboAbonnes').join(' + ')}.`);
+  if (fastModeEnabled) log('Mode cepat aktif: pagu like/view naik dalam batas aman + istirahat manusiawi 2-4 mnt (follow & komentar tetap).', 'info');
   if (foxiEnabled) foxiLog('Bot FoxiGrow dimulai.');
   if (turboEnabled) turboLog('Bot TurboAbonnes dimulai.');
   broadcastState();
